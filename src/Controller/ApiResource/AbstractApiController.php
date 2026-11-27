@@ -79,25 +79,29 @@ abstract class AbstractApiController extends AbstractController
     
             $payload = $this->jwt->validateAndDecode($token);
     
-            if (
-                isset($payload['error'])
-                || !isset($payload['username'], $payload['shortcode'])
-                || !is_string($payload['username'])
-                || $payload['username'] === ''
-                || !is_string($payload['shortcode'])
-                || $payload['shortcode'] === ''
-            ) {
-                
+            if (isset($payload['error'])) {
                 return [
                     "status" => false,
                     "code" => Response::HTTP_UNAUTHORIZED,
                     "message" => $payload['error'] ?? "Token invalide"
                 ];
             }
-    
+
+            // Support ancien format (shortcode + username) et nouveau format (sub + username)
+            $userId = $payload['sub'] ?? null;
+            $username = $payload['username'] ?? null;
+
+            if (!$userId || !is_string($username) || $username === '') {
+                return [
+                    "status" => false,
+                    "code" => Response::HTTP_UNAUTHORIZED,
+                    "message" => "Token invalide"
+                ];
+            }
+
             // Check user existence
             $user = $userRepo->findOneBy([
-                'username' => $payload['username'],
+                'username' => $username,
                 'enabled' => true,
                 'deleted' => false
             ]);
@@ -113,7 +117,7 @@ abstract class AbstractApiController extends AbstractController
                 "status" => true,
                 "code" => Response::HTTP_OK,
                 "user" => $user,
-                "shortcode" => $payload['shortcode']
+                "shortcode" => $payload['shortcode'] ?? (string)$userId
             ];
 
 
