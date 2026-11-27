@@ -41,32 +41,86 @@ final class ParentMessagesController extends AbstractController
     }
 
     #[Route('/{parentId}/{schoolId}', name: 'conversation', methods: ['GET', 'POST'], requirements: ['parentId' => '\d+', 'schoolId' => '\d+'])]
-    public function conversation(int $parentId, int $schoolId, Request $request, EntityManagerInterface $em): Response
-    {
+    public function conversation(
+        int $parentId,
+        int $schoolId,
+        Request $request,
+        EntityManagerInterface $em
+    ): Response {
         $parent = $em->getRepository(Parents::class)->find($parentId);
         $school = $em->getRepository(Ecole::class)->find($schoolId);
+
         if (!$parent || !ParentSchoolAccess::allows($parent, $school)) {
             throw $this->createNotFoundException();
         }
 
         if ($request->isMethod('POST')) {
-            if (!$this->isCsrfTokenValid('parent_message_' . $parentId . '_' . $schoolId, (string) $request->request->get('_token'))) {
+            if (!$this->isCsrfTokenValid(
+                'parent_message_' . $parentId . '_' . $schoolId,
+                (string) $request->request->get('_token')
+            )) {
                 throw $this->createAccessDeniedException('Jeton CSRF invalide.');
             }
+
             $content = trim((string) $request->request->get('contenu'));
+
             if ($content === '' || mb_strlen($content) > 10000) {
-                $this->addFlash('warning', 'Le message doit contenir entre 1 et 10 000 caractères.');
+                $this->addFlash(
+                    'warning',
+                    'Le message doit contenir entre 1 et 10 000 caractères.'
+                );
             } else {
                 $sender = $this->getUser();
+
                 if (!$sender instanceof User) {
                     throw $this->createAccessDeniedException();
                 }
-                $em->persist(new MessageParent($parent, $school, $sender, $content, false));
+
+                $em->persist(
+                    new MessageParent($parent, $school, $sender, $content, false)
+                );
+
                 $em->flush();
-                return $this->redirectToRoute('app_parent_messages_conversation', ['parentId' => $parentId, 'schoolId' => $schoolId]);
+
+                return $this->redirectToRoute(
+                    'app_parent_messages_conversation',
+                    [
+                        'parentId' => $parentId,
+                        'schoolId' => $schoolId,
+                    ]
+                );
             }
         }
-        $messages = $em->getRepository(MessageParent::class)->findBy(['parent' => $parent, 'ecole' => $school], ['id' => 'ASC']);
-        return $this->render('parent_messages/conversation.html.twig', compact('parent', 'school', 'messages'));
+
+        // Récupérer tous les messages de cette conversation.
+        $messages = $em->getRepository(MessageParent::class)->findBy(
+            [
+                'parent' => $parent,
+                'ecole' => $school,
+            ],
+            ['id' => 'ASC']
+        );
+
+        // Quand l'administration ouvre la conversation,
+        // marquer comme lus les messages envoyés par le parent.
+        if ($request->isMethod('GET')) {
+            $hasChanges = false;
+
+            foreach ($messages as $message) {
+                if ($message->isDeParent() && !$message->isLuParEcole()) {
+                    $message->setLuParEcole(true);
+                    $hasChanges = true;
+                }
+            }
+
+            if ($hasChanges) {
+                $em->flush();
+            }
+        }
+
+        return $this->render(
+            'parent_messages/conversation.html.twig',
+            compact('parent', 'school', 'messages')
+        );
     }
 }
