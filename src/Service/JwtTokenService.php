@@ -2,32 +2,143 @@
 
 namespace App\Service;
 
+use App\Entity\RefreshToken;
+use App\Entity\User;
+use App\Repository\RefreshTokenRepository;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\SignatureInvalidException;
 use Symfony\Component\HttpFoundation\Request;
+use Doctrine\ORM\EntityManagerInterface;
 
 class JwtTokenService
 {
+    // Access Token expiration: 15 minutes
+    private const ACCESS_TOKEN_LIFETIME = 900; // 15 * 60
+    
+    // Refresh Token expiration: 30 days
+    private const REFRESH_TOKEN_LIFETIME = 2592000; // 30 * 24 * 60 * 60
+
     public function __construct(
         private string $secretKey,
-        private string $algo
+        private string $algo,
+        private RefreshTokenRepository $refreshTokenRepository,
+        private EntityManagerInterface $entityManager
     ) {}
 
     /**
-     * Génère un token pour un utilisateur
+     * Génère une paire Access Token + Refresh Token pour un utilisateur
+     * @return array{accessToken: string, refreshToken: string, expiresIn: int}
      */
-    public function generateToken(array $claims): string
+    public function generateTokenPair(User $user, Request $request): array
     {
+        // Générer l'Access Token
+        $accessToken = $this->generateAccessToken($user);
+
+        // Générer le Refresh Token
+        $refreshToken = $this->generateAndStoreRefreshToken($user, $request);
+
+        return [
+            'accessToken' => $accessToken,
+            'refreshToken' => $refreshToken,
+            'expiresIn' => self::ACCESS_TOKEN_LIFETIME,
+            'tokenType' => 'Bearer',
+        ];
+    }
+
+    /**
+     * Génère un Access Token pour un utilisateur
+     */
+    public function generateAccessToken(User $user): string
+    {
+        $now = time();
         $payload = [
-            'iat'  => time(),
-            'exp'  => time() + 1800, // 30 minutes
-            'shortcode'  => $claims['shortcode'],
-            'username' => $claims['username'],
+            'iat'  => $now,
+            'exp'  => $now + self::ACCESS_TOKEN_LIFETIME,
+            'sub'  => $user->getId(),
+            'username' => $user->getUsername(),
+            'email' => $user->getEmail(),
+            'roles' => $user->getRoles(),
         ];
 
         return JWT::encode($payload, $this->secretKey, $this->algo);
+    }
+
+    /**
+     * Génère et persiste un Refresh Token pour un utilisateur
+     */
+    public function generateAndStoreRefreshToken(User $user, Request $request): string
+    {
+        // Générer un token aléatoire sécurisé
+        $token = bin2hex(random_bytes(32));
+
+        $refreshToken = new RefreshToken();
+        $refreshToken->setUser($user);
+        $refreshToken->setToken($token);
+        $refreshToken->setExpiresAt(
+            new \DateTimeImmutable('+' . (self::REFRESH_TOKEN_LIFETIME) . ' seconds')
+        );
+        $refreshToken->setUserAgent($request->headers->get('User-Agent'));
+        $refreshToken->setIpAddress($request->getClientIp());
+
+        $this->entityManager->persist($refreshToken);
+        $this->entityManager->flush();
+
+        return $token;
+    }
+
+    /**
+     * Rafraîchir l'Access Token avec un Refresh Token valide
+     * @return array{accessToken: string, refreshToken: string, expiresIn: int}|null
+     */
+    public function refreshAccessToken(string $refreshToken, Request $request): ?array
+    {
+        $token = $this->refreshTokenRepository->findValidToken($refreshToken);
+
+        if (!$token || !$token->isValid()) {
+            return null;
+        }
+
+        $user = $token->getUser();
+
+        // Optionnel: Vérifier l'User-Agent et IP pour plus de sécurité
+        // $this->validateTokenSecurity($token, $request);
+
+        // Générer un nouvel Access Token
+        $newAccessToken = $this->generateAccessToken($user);
+
+        // Optionnel: Générer aussi un nouveau Refresh Token (rotation)
+        // Cela augmente la sécurité mais nécessite plus de gestion
+        // Pour l'instant, on garde le même refresh token
+
+        return [
+            'accessToken' => $newAccessToken,
+            'refreshToken' => $refreshToken,
+            'expiresIn' => self::ACCESS_TOKEN_LIFETIME,
+            'tokenType' => 'Bearer',
+        ];
+    }
+
+    /**
+     * Révoquer tous les tokens d'un utilisateur (logout)
+     */
+    public function revokeAllUserTokens(User $user): void
+    {
+        $this->refreshTokenRepository->revokeAllUserTokens($user);
+    }
+
+    /**
+     * Révoquer un token spécifique
+     */
+    public function revokeRefreshToken(string $token): void
+    {
+        $refreshToken = $this->refreshTokenRepository->findValidToken($token);
+        
+        if ($refreshToken) {
+            $refreshToken->setRevoked(true);
+            $this->entityManager->flush();
+        }
     }
 
     /**
@@ -55,30 +166,47 @@ class JwtTokenService
 
     /**
      * Vérifie si le token est valide et retourne les données décodées
-     * @throws \Exception en cas de token invalide ou expiré
+     * @return array<string, mixed>
      */
     public function validateAndDecode(string $token): array
     {
         try {
             $decoded = JWT::decode($token, new Key($this->secretKey, $this->algo));
 
-            // Retourne le payload sous forme de tableau
             return (array) $decoded;
         } catch (ExpiredException $e) {
-            //throw new \Exception("Le token a expiré le " . date('Y-m-d H:i:s', $e->getPayload()->exp));
             return [
-                "error" => "Token expiré"
+                "error" => "Token expiré",
+                "code" => 1
             ];
         } catch (SignatureInvalidException $e) {
-            //throw new \Exception("La signature du token est invalide.");
             return [
-                "error" => "Token invalide"
+                "error" => "Token invalide",
+                "code" => 2
             ];
         } catch (\Exception $e) {
-            //throw new \Exception("Erreur lors de la validation du token : " . $e->getMessage());
             return [
-                "error" => "Token invalide"
+                "error" => "Token invalide",
+                "code" => 3
             ];
         }
+    }
+
+    /**
+     * Optionnel: Valider la sécurité du token (User-Agent, IP)
+     */
+    public function validateTokenSecurity(RefreshToken $token, Request $request): bool
+    {
+        // Optionnel: Implémenter une vérification stricte si nécessaire
+        // Pour l'instant, on accepte tous les tokens valides
+        return true;
+    }
+
+    /**
+     * Nettoyer les tokens expirés (à appeler périodiquement)
+     */
+    public function cleanupExpiredTokens(): int
+    {
+        return $this->refreshTokenRepository->deleteExpiredTokens();
     }
 }
