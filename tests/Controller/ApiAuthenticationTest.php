@@ -25,6 +25,9 @@ final class ApiAuthenticationTest extends WebTestCase
         yield 'student schedule' => ['GET', '/api/rest/v1/mobile/eleve/emploi-du-temps'];
         yield 'student attendance' => ['GET', '/api/rest/v1/eleves/me/presences'];
         yield 'parent profile' => ['GET', '/api/rest/v1/mobile/parent/profil'];
+        yield 'parent message schools' => ['GET', '/api/rest/v1/mobile/parent/messages'];
+        yield 'parent message conversation' => ['GET', '/api/rest/v1/mobile/parent/messages/1'];
+        yield 'parent message send' => ['POST', '/api/rest/v1/mobile/parent/messages/1'];
         yield 'parent attendance' => ['GET', '/api/rest/v1/parent/presences'];
         yield 'teacher dashboard' => ['GET', '/api/rest/v1/mobile/professeur/tableau-de-bord'];
         yield 'teacher grades' => ['GET', '/api/rest/v1/mobile/professeur/cotations'];

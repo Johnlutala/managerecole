@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+{% block title %}Conversation parent{% endblock %}
+{% block body %}
+<div class="content-page"><div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center my-4">
+        <div><h4 class="mb-1">{{ parent.nom }} {{ parent.postnom }} {{ parent.prenom }}</h4><span class="text-muted">{{ school.nom }}</span></div>
+        <a class="btn btn-outline-secondary" href="{{ path('app_parent_messages_index') }}">Retour</a>
+    </div>
+    {% for message in app.flashes('warning') %}<div class="alert alert-warning">{{ message }}</div>{% endfor %}
+    <div class="card"><div class="card-body">
+        {% for message in messages %}
+            <div class="mb-3 {{ message.deParent ? '' : 'text-end' }}">
+                <div class="d-inline-block text-start rounded p-3 {{ message.deParent ? 'bg-light' : 'bg-primary text-white' }}" style="max-width: 80%">
+                    <small>{{ message.deParent ? 'Parent' : 'Direction' }} · {{ message.envoyeLe|date('d/m/Y H:i') }}</small>
+                    <div style="white-space: pre-wrap">{{ message.contenu }}</div>
+                </div>
+            </div>
+        {% else %}<p class="text-muted">Aucun message pour le moment.</p>{% endfor %}
+        <form method="post">
+            <input type="hidden" name="_token" value="{{ csrf_token('parent_message_' ~ parent.id ~ '_' ~ school.id) }}">
+            <label for="contenu" class="form-label">Votre message</label>
+            <textarea id="contenu" name="contenu" class="form-control mb-2" rows="3" maxlength="10000" required></textarea>
+            <button type="submit" class="btn btn-primary">Envoyer</button>
+        </form>
+    </div></div>
+</div></div>
+{% endblock %}

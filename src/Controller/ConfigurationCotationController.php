@@ -433,13 +433,17 @@ final class ConfigurationCotationController extends AbstractController
                     }
 
                     $evaluations = $courseRow['evaluations'][$group['configuration']][$period['nom']] ?? [];
-                    if (count($evaluations) > 1) {
-                        throw new \DomainException(sprintf(
-                            'Plusieurs cotations existent déjà pour %s — %s. Corrigez les doublons avant de modifier le maximum.',
-                            $course->getNom(),
-                            $period['libelle']
-                        ));
-                    }
+                        if (!is_array($evaluations)) {
+                            throw new \LogicException('La structure des évaluations est invalide.');
+                        }
+
+                        if (count($evaluations) > 1) {
+                            throw new \DomainException(sprintf(
+                                'Plusieurs cotations existent déjà pour %s — %s. Corrigez les doublons avant de modifier le maximum.',
+                                $course->getNom(),
+                                $period['libelle']
+                            ));
+                        }
                     if (!$configuration instanceof ConfigurationBulletin) {
                         $configuration = (new ConfigurationBulletin())
                             ->setNom($group['configuration'])
