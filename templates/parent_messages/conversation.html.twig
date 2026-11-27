@@ -5,583 +5,706 @@
 
 {% block body %}
 
-<style>
-    /* ==========================================
-       CONTENEUR PRINCIPAL - STYLE WHATSAPP WEB
-    ========================================== */
+    <style>
+        /* ==========================================
+                           CONTENEUR PRINCIPAL
+                        ========================================== */
 
-    .content-page {
-        min-height: 0;
-    }
-
-    .wa-page {
-        width: 100%;
-        padding: 10px 15px;
-    }
-
-    .wa-chat {
-        width: 100%;
-        height: calc(100vh - 155px);
-        min-height: 450px;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        background: #efeae2;
-        border: 1px solid #dfe3e5;
-    }
-
-    /* ==========================================
-       EN-TÊTE
-    ========================================== */
-
-    .wa-header {
-        height: 65px;
-        min-height: 65px;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 20px;
-        background: #f0f2f5;
-        border-bottom: 1px solid #e5e8eb;
-    }
-
-    .wa-header-left {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
-    }
-
-    .wa-back {
-        color: #54656f;
-        font-size: 22px;
-        text-decoration: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 36px;
-    }
-
-    .wa-back:hover {
-        color: #00a884;
-    }
-
-    .wa-avatar {
-        width: 42px;
-        height: 42px;
-        min-width: 42px;
-        border-radius: 50%;
-        background: #dfe5e7;
-        color: #54656f;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 22px;
-    }
-
-    .wa-contact {
-        min-width: 0;
-    }
-
-    .wa-contact-name {
-        margin: 0;
-        font-size: 15px;
-        font-weight: 600;
-        color: #111b21;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .wa-contact-school {
-        margin-top: 3px;
-        font-size: 12px;
-        color: #667781;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .wa-header-actions {
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        color: #54656f;
-        font-size: 20px;
-    }
-
-    /* ==========================================
-       HISTORIQUE DES MESSAGES
-       SEULE ZONE QUI DÉFILE
-    ========================================== */
-
-    .wa-messages {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding: 25px 7%;
-        display: flex;
-        flex-direction: column;
-        background-color: #efeae2;
-        background-image:
-            radial-gradient(rgba(130, 115, 95, .10) 1px, transparent 1px);
-        background-size: 22px 22px;
-        overscroll-behavior: contain;
-    }
-
-    .wa-messages::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    .wa-messages::-webkit-scrollbar-thumb {
-        background: rgba(84, 101, 111, .25);
-        border-radius: 10px;
-    }
-
-    .wa-date-separator {
-        align-self: center;
-        margin: 0 auto 22px;
-        padding: 6px 12px;
-        border-radius: 8px;
-        background: #fff;
-        color: #54656f;
-        font-size: 11px;
-        box-shadow: 0 1px 1px rgba(0,0,0,.08);
-    }
-
-    .wa-message-row {
-        width: 100%;
-        display: flex;
-        margin-bottom: 10px;
-    }
-
-    .wa-message-row.received {
-        justify-content: flex-start;
-    }
-
-    .wa-message-row.sent {
-        justify-content: flex-end;
-    }
-
-    .wa-bubble {
-        position: relative;
-        width: fit-content;
-        max-width: 70%;
-        min-width: 100px;
-        padding: 8px 10px 7px;
-        border-radius: 8px;
-        color: #111b21;
-        font-size: 14px;
-        line-height: 1.5;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        box-shadow: 0 1px 1px rgba(0,0,0,.10);
-    }
-
-    .received .wa-bubble {
-        background: #fff;
-        border-top-left-radius: 0;
-    }
-
-    .sent .wa-bubble {
-        background: #d9fdd3;
-        border-top-right-radius: 0;
-    }
-
-    .wa-sender {
-        margin-bottom: 3px;
-        font-size: 11px;
-        font-weight: 600;
-        color: #00a884;
-    }
-
-    .wa-message-text {
-        display: inline;
-        white-space: pre-wrap;
-    }
-
-    .wa-message-meta {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        float: right;
-        margin: 8px 0 -3px 12px;
-        color: #667781;
-        font-size: 10px;
-        white-space: nowrap;
-    }
-
-    .wa-message-meta .read-icon {
-        color: #53bdeb;
-        font-size: 14px;
-    }
-
-    /* ==========================================
-       CONVERSATION VIDE
-    ========================================== */
-
-    .wa-empty {
-        flex: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 25px;
-    }
-
-    .wa-empty-content {
-        max-width: 350px;
-        padding: 25px;
-        border-radius: 12px;
-        background: rgba(255,255,255,.85);
-        color: #667781;
-    }
-
-    .wa-empty-content i {
-        display: block;
-        margin-bottom: 12px;
-        font-size: 45px;
-        color: #8696a0;
-    }
-
-    .wa-empty-content h6 {
-        color: #41525d;
-        font-size: 15px;
-        font-weight: 600;
-    }
-
-    .wa-empty-content p {
-        margin: 0;
-        font-size: 13px;
-    }
-
-    /* ==========================================
-       BARRE DE RÉDACTION
-       TOUJOURS VISIBLE EN BAS
-    ========================================== */
-
-    .wa-composer {
-        flex: 0 0 auto;
-        position: relative;
-        z-index: 2;
-        padding: 12px 20px;
-        background: #f0f2f5;
-        border-top: 1px solid #e5e8eb;
-    }
-
-    .wa-composer form {
-        width: 100%;
-        margin: 0;
-    }
-
-    .wa-composer-row {
-        display: flex;
-        align-items: flex-end;
-        gap: 12px;
-        width: 100%;
-    }
-
-    .wa-attach {
-        width: 42px;
-        height: 45px;
-        min-width: 42px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #54656f;
-        font-size: 25px;
-    }
-
-    .wa-textarea {
-        flex: 1 1 auto;
-        min-width: 0;
-        height: 45px;
-        min-height: 45px;
-        max-height: 120px;
-        resize: none;
-        overflow-y: auto;
-        padding: 12px 17px;
-        border: none !important;
-        outline: none !important;
-        border-radius: 9px !important;
-        background: #fff !important;
-        color: #111b21;
-        font-size: 14px;
-        line-height: 1.5;
-        box-shadow: none !important;
-    }
-
-    .wa-textarea::placeholder {
-        color: #8696a0;
-    }
-
-    .wa-send {
-        width: 45px;
-        height: 45px;
-        min-width: 45px;
-        border: none;
-        border-radius: 50%;
-        background: #00a884;
-        color: #fff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 21px;
-        transition: background .2s;
-    }
-
-    .wa-send:hover {
-        background: #008f72;
-        color: #fff;
-    }
-
-    .wa-send:disabled {
-        background: #a9cfc4;
-        cursor: not-allowed;
-    }
-
-    .wa-hint {
-        margin-top: 5px;
-        padding-left: 55px;
-        font-size: 10px;
-        color: #8696a0;
-    }
-
-    .wa-alert {
-        margin-bottom: 10px;
-    }
-
-    /* ==========================================
-       RESPONSIVE MOBILE
-    ========================================== */
-
-    @media (max-width: 767px) {
+        .content-page {
+            min-height: 0;
+        }
 
         .wa-page {
-            padding: 0;
+            width: 100%;
+            padding: 10px 15px;
+            box-sizing: border-box;
         }
 
         .wa-chat {
-            height: calc(100dvh - 105px);
-            min-height: 350px;
-            border-left: 0;
-            border-right: 0;
+            width: 100%;
+            height: calc(100vh - 155px);
+            min-height: 450px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: #efeae2;
+            border: 1px solid #dfe3e5;
+            border-radius: 8px;
+            box-sizing: border-box;
         }
 
+        /* ==========================================
+                           EN-TÊTE
+                        ========================================== */
+
         .wa-header {
-            height: 58px;
-            min-height: 58px;
-            padding: 0 10px;
+            height: 65px;
+            min-height: 65px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 0 20px;
+            background: #f0f2f5;
+            border-bottom: 1px solid #e5e8eb;
         }
 
         .wa-header-left {
-            gap: 8px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .wa-back {
+            color: #54656f;
+            font-size: 22px;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 36px;
+            flex-shrink: 0;
+        }
+
+        .wa-back:hover {
+            color: #00a884;
         }
 
         .wa-avatar {
-            width: 38px;
-            height: 38px;
-            min-width: 38px;
-            font-size: 20px;
+            width: 42px;
+            height: 42px;
+            min-width: 42px;
+            border-radius: 50%;
+            background: #dfe5e7;
+            color: #54656f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .wa-contact {
+            min-width: 0;
         }
 
         .wa-contact-name {
-            font-size: 13px;
+            margin: 0;
+            font-size: 15px;
+            font-weight: 600;
+            color: #111b21;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .wa-contact-school {
-            font-size: 10px;
+            margin-top: 3px;
+            font-size: 12px;
+            color: #667781;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .wa-header-actions {
-            gap: 12px;
-            font-size: 18px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            color: #54656f;
+            font-size: 20px;
+            flex-shrink: 0;
         }
+
+        /* ==========================================
+                           HISTORIQUE DES MESSAGES
+                        ========================================== */
 
         .wa-messages {
-            padding: 18px 12px;
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 20px 7%;
+            display: flex;
+            flex-direction: column;
+            background-color: #efeae2;
+            background-image: radial-gradient(
+                rgba(130, 115, 95, 0.1) 1px,
+                transparent 1px
+            );
+            background-size: 22px 22px;
+            overscroll-behavior: contain;
+            box-sizing: border-box;
         }
 
+        .wa-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .wa-messages::-webkit-scrollbar-thumb {
+            background: rgba(84, 101, 111, 0.25);
+            border-radius: 10px;
+        }
+
+        .wa-messages-content {
+            width: 100%;
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            flex: 0 0 auto;
+        }
+
+        .wa-date-separator {
+            align-self: center;
+            margin: 0 auto 20px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: #fff;
+            color: #54656f;
+            font-size: 11px;
+            box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+        }
+
+        .wa-message-row {
+            width: 100%;
+            display: flex;
+            align-items: flex-start;
+            flex: 0 0 auto;
+            margin-bottom: 7px;
+        }
+
+        .wa-message-row.received {
+            justify-content: flex-start;
+        }
+
+        .wa-message-row.sent {
+            justify-content: flex-end;
+        }
+
+        /* ==========================================
+                           BULLES WHATSAPP
+                        ========================================== */
+
         .wa-bubble {
-            max-width: 85%;
+            position: relative;
+            display: inline-block;
+            width: fit-content;
+            height: auto;
+            min-width: 0;
+            max-width: 75%;
+            padding: 7px 9px 21px;
+            border-radius: 8px;
+            color: #111b21;
+            font-size: 14px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+            word-break: normal;
+            box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
+            flex: 0 0 auto;
+            box-sizing: border-box;
+        }
+
+        .received .wa-bubble {
+            background: #fff;
+            border-top-left-radius: 0;
+        }
+
+        .sent .wa-bubble {
+            background: #d9fdd3;
+            border-top-right-radius: 0;
+        }
+
+        .wa-sender {
+            margin-bottom: 3px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #00a884;
+        }
+
+        .wa-message-text {
+            display: block;
+            margin: 0;
+            padding: 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            word-break: normal;
+            line-height: 1.4;
+        }
+
+        .wa-message-meta {
+            position: absolute;
+            right: 7px;
+            bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            margin: 0;
+            padding: 0;
+            color: #667781;
+            font-size: 10px;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .wa-message-meta .read-icon {
+            color: #53bdeb;
+            font-size: 14px;
+        }
+
+        /* ==========================================
+                           CONVERSATION VIDE
+                        ========================================== */
+
+        .wa-empty {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 25px;
+        }
+
+        .wa-empty-content {
+            max-width: 350px;
+            padding: 25px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.85);
+            color: #667781;
+        }
+
+        .wa-empty-content i {
+            display: block;
+            margin-bottom: 12px;
+            font-size: 45px;
+            color: #8696a0;
+        }
+
+        .wa-empty-content h6 {
+            color: #41525d;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .wa-empty-content p {
+            margin: 0;
             font-size: 13px;
         }
 
+        /* ==========================================
+                           BARRE DE RÉDACTION
+                        ========================================== */
+
         .wa-composer {
-            padding: 8px 9px;
+            flex: 0 0 auto;
+            position: relative;
+            z-index: 2;
+            padding: 10px 18px;
+            background: #f0f2f5;
+            border-top: 1px solid #e5e8eb;
+            box-sizing: border-box;
+        }
+
+        .wa-composer form {
+            width: 100%;
+            margin: 0;
         }
 
         .wa-composer-row {
-            gap: 7px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
         }
 
         .wa-attach {
-            width: 28px;
-            min-width: 28px;
-            font-size: 22px;
+            width: 38px;
+            height: 45px;
+            min-width: 38px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #54656f;
+            font-size: 25px;
+            cursor: pointer;
         }
 
         .wa-textarea {
-            height: 43px;
-            min-height: 43px;
-            padding: 11px 13px;
-            font-size: 13px;
+            flex: 1 1 auto;
+            min-width: 0;
+            width: 100%;
+            height: 45px;
+            min-height: 45px;
+            max-height: 120px;
+            resize: none;
+            overflow-y: auto;
+            padding: 11px 17px !important;
+            border: none !important;
+            outline: none !important;
+            border-radius: 24px !important;
+            background: #fff !important;
+            color: #111b21 !important;
+            font-family: inherit;
+            font-size: 14px !important;
+            line-height: 1.5 !important;
+            box-shadow: none !important;
+            box-sizing: border-box;
         }
 
+        .wa-textarea::placeholder {
+            color: #8696a0;
+        }
+
+        /* ==========================================
+                           BOUTON ENVOYER : TEXTE VISIBLE
+                        ========================================== */
+
         .wa-send {
-            width: 43px;
-            height: 43px;
-            min-width: 43px;
+            appearance: none !important;
+            -webkit-appearance: none !important;
+
+            width: auto !important;
+            min-width: 112px !important;
+            height: 45px !important;
+            flex: 0 0 auto !important;
+
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 8px !important;
+
+            padding: 0 17px !important;
+            margin: 0 !important;
+
+            border: none !important;
+            border-radius: 24px !important;
+
+            background: #00a884 !important;
+            color: #ffffff !important;
+
+            font-family: inherit !important;
+            font-size: 14px !important;
+            font-weight: 600 !important;
+            line-height: 1 !important;
+
+            text-align: center !important;
+            text-indent: 0 !important;
+            white-space: nowrap !important;
+
+            visibility: visible !important;
+            opacity: 1 !important;
+            overflow: visible !important;
+
+            cursor: pointer !important;
+            box-shadow: none !important;
+            transition: background 0.2s ease;
+        }
+
+        .wa-send i {
+            display: inline-block !important;
+            color: #ffffff !important;
+            font-size: 17px !important;
+            line-height: 1 !important;
+            visibility: visible !important;
+        }
+
+        .wa-send span {
+            display: inline-block !important;
+            color: #ffffff !important;
+            font-size: 14px !important;
+            font-weight: 600 !important;
+            line-height: 1 !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            white-space: nowrap !important;
+        }
+
+        .wa-send:hover:not(:disabled) {
+            background: #008f72 !important;
+        }
+
+        .wa-send:disabled {
+            background: #00a884 !important;
+            color: #ffffff !important;
+            opacity: 0.65 !important;
+            cursor: not-allowed !important;
         }
 
         .wa-hint {
-            display: none;
+            margin-top: 5px;
+            padding-left: 50px;
+            font-size: 10px;
+            color: #8696a0;
         }
-    }
-</style>
 
-<div class="content-page">
-    <div class="container-fluid p-0">
+        .wa-alert {
+            margin-bottom: 10px;
+        }
 
-        <div class="wa-page">
+        /* ==========================================
+                           RESPONSIVE MOBILE
+                        ========================================== */
 
-            <div class="wa-chat">
+        @media (max-width: 767px) {
+            .wa-page {
+                padding: 0;
+            }
 
-                {# =====================================
-                   EN-TÊTE WHATSAPP
-                ====================================== #}
+            .wa-chat {
+                height: calc(100dvh - 105px);
+                min-height: 350px;
+                border-left: 0;
+                border-right: 0;
+                border-radius: 0;
+            }
 
-                <header class="wa-header">
+            .wa-header {
+                height: 58px;
+                min-height: 58px;
+                padding: 0 10px;
+            }
 
-                    <div class="wa-header-left">
+            .wa-header-left {
+                gap: 8px;
+            }
 
-                        <a href="{{ path('app_parent_messages_index') }}"
-                           class="wa-back"
-                           title="Retour aux conversations">
-                            <i class="mdi mdi-arrow-left"></i>
-                        </a>
+            .wa-avatar {
+                width: 38px;
+                height: 38px;
+                min-width: 38px;
+                font-size: 20px;
+            }
 
-                        <div class="wa-avatar">
-                            <i class="mdi mdi-account"></i>
-                        </div>
+            .wa-contact-name {
+                font-size: 13px;
+            }
 
-                        <div class="wa-contact">
+            .wa-contact-school {
+                font-size: 10px;
+            }
 
-                            <h6 class="wa-contact-name">
-                                {{ parent.nom }}
-                                {{ parent.postnom }}
-                                {{ parent.prenom }}
-                            </h6>
+            .wa-header-actions {
+                gap: 12px;
+                font-size: 18px;
+            }
 
-                            <div class="wa-contact-school">
-                                <i class="mdi mdi-school-outline"></i>
-                                {{ school.nom }}
+            .wa-messages {
+                padding: 15px 12px;
+            }
+
+            .wa-bubble {
+                max-width: 85%;
+                font-size: 13px;
+            }
+
+            .wa-composer {
+                padding: 8px 9px;
+            }
+
+            .wa-composer-row {
+                gap: 7px;
+            }
+
+            .wa-attach {
+                width: 28px;
+                min-width: 28px;
+                font-size: 22px;
+            }
+
+            .wa-textarea {
+                height: 43px;
+                min-height: 43px;
+                padding: 10px 14px !important;
+                font-size: 13px !important;
+            }
+
+            .wa-send {
+                min-width: 100px !important;
+                height: 43px !important;
+                padding: 0 12px !important;
+                gap: 6px !important;
+            }
+
+            .wa-send span {
+                font-size: 12px !important;
+            }
+
+            .wa-hint {
+                display: none;
+            }
+        }
+        /* Message envoyé : un crochet gris */
+        .wa-message-meta .sent-icon {
+            color: #8696a0;
+            font-size: 14px;
+        }
+
+        /* Message lu : deux crochets bleus */
+        .wa-message-meta .read-icon {
+            color: #53bdeb;
+            font-size: 14px;
+        }
+    </style>
+
+    <div class="content-page">
+        <div class="container-fluid p-0">
+
+            <div class="wa-page">
+
+                <div class="wa-chat">
+
+                    {# EN-TÊTE #}
+
+                    <header class="wa-header">
+
+                        <div class="wa-header-left">
+
+                            <a
+                                href="{{ path('app_parent_messages_index') }}"
+                                class="wa-back"
+                                title="Retour aux conversations"
+                            >
+                                <i class="mdi mdi-arrow-left"></i>
+                            </a>
+
+                            <div class="wa-avatar">
+                                <i class="mdi mdi-account"></i>
                             </div>
 
-                        </div>
+                            <div class="wa-contact">
 
-                    </div>
+                                <h6 class="wa-contact-name">
+                                    {{ parent.nom }}
+                                    {{ parent.postnom }}
+                                    {{ parent.prenom }}
+                                </h6>
 
-                    <div class="wa-header-actions">
-                        <i class="mdi mdi-magnify" title="Recherche"></i>
-                        <i class="mdi mdi-dots-vertical" title="Options"></i>
-                    </div>
-
-                </header>
-
-                {# =====================================
-                   HISTORIQUE DES MESSAGES
-                ====================================== #}
-
-                <main class="wa-messages" id="messengerMessages">
-
-                    {% if messages|length > 0 %}
-
-                        <div class="wa-date-separator">
-                            <i class="mdi mdi-lock-outline me-1"></i>
-                            Messages de cette conversation
-                        </div>
-
-                        {% for message in messages %}
-
-                            <div class="wa-message-row {{ message.deParent ? 'received' : 'sent' }}">
-
-                                <div class="wa-bubble">
-
-                                    {% if message.deParent %}
-                                        <div class="wa-sender">Parent</div>
-                                    {% endif %}
-
-                                    <span class="wa-message-text">{{ message.contenu }}</span>
-
-                                    <span class="wa-message-meta">
-
-                                        {{ message.envoyeLe|date('H:i') }}
-
-                                        {% if not message.deParent %}
-                                            <i class="mdi mdi-check-all read-icon"></i>
-                                        {% endif %}
-
-                                    </span>
-
+                                <div class="wa-contact-school">
+                                    <i class="mdi mdi-school-outline"></i>
+                                    {{ school.nom }}
                                 </div>
 
                             </div>
 
+                        </div>
+
+                        <div class="wa-header-actions">
+                            <i class="mdi mdi-magnify" title="Recherche"></i>
+                            <i class="mdi mdi-dots-vertical" title="Options"></i>
+                        </div>
+
+                    </header>
+
+                    {# HISTORIQUE DES MESSAGES #}
+
+                    <main class="wa-messages" id="messengerMessages">
+
+                        <div class="wa-messages-content">
+
+                            {% if messages|length > 0 %}
+
+                                <div class="wa-date-separator">
+                                    <i class="mdi mdi-lock-outline me-1"></i>
+                                    Messages de cette conversation
+                                </div>
+
+                                {% for message in messages %}
+
+                                    <div class="wa-message-row {{ message.deParent ? 'received' : 'sent' }}">
+
+                                        <div class="wa-bubble">
+
+                                            {% if message.deParent %}
+                                                <div class="wa-sender">Parent</div>
+                                            {% endif %}
+
+                                            <span class="wa-message-text">{{ message.contenu }}</span>
+
+                                            <span class="wa-message-meta">
+
+                                                {{ message.envoyeLe|date('H:i') }}
+
+                                                {% if not message.deParent %}
+
+                                                    {% if message.luParParent %}
+                                                        {# Deux crochets bleus : lu par le parent #}
+                                                        <i
+                                                            class="mdi mdi-check-all read-icon"
+                                                            title="Lu par le parent"
+                                                        ></i>
+                                                    {% else %}
+                                                        {# Un crochet gris : envoyé, non lu #}
+                                                        <i
+                                                            class="mdi mdi-check sent-icon"
+                                                            title="Envoyé, non lu"
+                                                        ></i>
+                                                    {% endif %}
+
+                                                {% endif %}
+
+                                            </span>
+
+                                        </div>
+
+                                    </div>
+
+                                {% endfor %}
+
+                            {% else %}
+
+                                <div class="wa-empty">
+
+                                    <div class="wa-empty-content">
+
+                                        <i class="mdi mdi-chat-outline"></i>
+
+                                        <h6>Votre conversation commence ici</h6>
+
+                                        <p>
+                                            Envoyez un message pour commencer à échanger avec ce parent.
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                            {% endif %}
+
+                        </div>
+
+                    </main>
+
+                    {# BARRE DE RÉDACTION #}
+
+                    <footer class="wa-composer">
+
+                        {% for warning in app.flashes('warning') %}
+                            <div class="alert alert-warning py-2 wa-alert">
+                                <i class="mdi mdi-alert-outline me-1"></i>
+                                {{ warning }}
+                            </div>
                         {% endfor %}
 
-                    {% else %}
+                        <form method="post" id="messageForm">
 
-                        <div class="wa-empty">
+                            <input
+                                type="hidden"
+                                name="_token"
+                                value="{{ csrf_token('parent_message_' ~ parent.id ~ '_' ~ school.id) }}"
+                            >
 
-                            <div class="wa-empty-content">
+                            <div class="wa-composer-row">
 
-                                <i class="mdi mdi-chat-outline"></i>
+                                <span class="wa-attach" title="Pièce jointe">
+                                    <i class="mdi mdi-plus"></i>
+                                </span>
 
-                                <h6>Votre conversation commence ici</h6>
-
-                                <p>
-                                    Envoyez un message pour commencer à échanger avec ce parent.
-                                </p>
-
-                            </div>
-
-                        </div>
-
-                    {% endif %}
-
-                </main>
-
-                {# =====================================
-                   BARRE DE RÉDACTION WHATSAPP
-                   INDÉPENDANTE DU SCROLL
-                ====================================== #}
-
-                <footer class="wa-composer">
-
-                    {% for warning in app.flashes('warning') %}
-                        <div class="alert alert-warning py-2 wa-alert">
-                            <i class="mdi mdi-alert-outline me-1"></i>
-                            {{ warning }}
-                        </div>
-                    {% endfor %}
-
-                    <form method="post" id="messageForm">
-
-                        <input type="hidden"
-                               name="_token"
-                               value="{{ csrf_token('parent_message_' ~ parent.id ~ '_' ~ school.id) }}">
-
-                        <div class="wa-composer-row">
-
-                            <span class="wa-attach" title="Pièce jointe">
-                                <i class="mdi mdi-plus"></i>
-                            </span>
-
-                            <textarea
+                                <textarea
                                 name="contenu"
                                 id="contenu"
                                 class="form-control wa-textarea"
@@ -590,92 +713,113 @@
                                 placeholder="Écrivez un message"
                                 required></textarea>
 
-                            <button type="submit"
+                                <button
+                                    type="submit"
                                     class="wa-send"
                                     id="sendButton"
-                                    title="Envoyer">
-                                <i class="mdi mdi-send"></i>
-                            </button>
+                                    title="Envoyer"
+                                >
+                                    <i class="mdi mdi-send"></i>
+                                    <span>Envoyer</span>
+                                </button>
 
-                        </div>
+                            </div>
 
-                        <div class="wa-hint">
-                            Entrée pour envoyer · Maj + Entrée pour aller à la ligne
-                        </div>
+                            <div class="wa-hint">
+                                Entrée pour envoyer · Maj + Entrée pour aller à la ligne
+                            </div>
 
-                    </form>
+                        </form>
 
-                </footer>
+                    </footer>
+
+                </div>
 
             </div>
 
         </div>
-
     </div>
-</div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const messages = document.getElementById("messengerMessages");
+            const textarea = document.getElementById("contenu");
+            const form = document.getElementById("messageForm");
+            const sendButton = document.getElementById("sendButton");
 
-    const messages = document.getElementById('messengerMessages');
-    const textarea = document.getElementById('contenu');
-    const form = document.getElementById('messageForm');
-    const sendButton = document.getElementById('sendButton');
+            /* ==========================================
+                                       ALLER AU DERNIER MESSAGE
+                                    ========================================== */
 
-    // Positionner l'historique sur le dernier message.
-    function scrollToBottom() {
-        if (messages) {
-            messages.scrollTop = messages.scrollHeight;
-        }
-    }
-
-    requestAnimationFrame(scrollToBottom);
-
-    // Ajuster automatiquement la hauteur du textarea.
-    if (textarea) {
-
-        function resizeTextarea() {
-            textarea.style.height = '45px';
-            textarea.style.height =
-                Math.min(textarea.scrollHeight, 120) + 'px';
-        }
-
-        textarea.addEventListener('input', resizeTextarea);
-
-        // Entrée : envoyer.
-        // Maj + Entrée : nouvelle ligne.
-        textarea.addEventListener('keydown', function (event) {
-
-            if (event.key === 'Enter' && !event.shiftKey) {
-
-                event.preventDefault();
-
-                if (textarea.value.trim() !== '' && form.reportValidity()) {
-                    form.requestSubmit();
+            function scrollToBottom() {
+                if (messages) {
+                    messages.scrollTop = messages.scrollHeight;
                 }
             }
-        });
 
-        // Désactiver l'envoi si le champ est vide.
-        function updateSendButton() {
-            sendButton.disabled = textarea.value.trim() === '';
-        }
+            requestAnimationFrame(function () {
+                requestAnimationFrame(scrollToBottom);
+            });
 
-        textarea.addEventListener('input', updateSendButton);
-        updateSendButton();
-    }
+            /* ==========================================
+                                       REDIMENSIONNEMENT DU CHAMP
+                                    ========================================== */
 
-    // Éviter les doubles clics pendant la soumission.
-    if (form) {
-        form.addEventListener('submit', function () {
-            if (textarea.value.trim() !== '') {
-                sendButton.disabled = true;
-                sendButton.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i>';
+            if (textarea) {
+                function resizeTextarea() {
+                    textarea.style.height = "45px";
+
+                    const newHeight = Math.min(textarea.scrollHeight, 120);
+
+                    textarea.style.height = newHeight + "px";
+                }
+
+                function updateSendButton() {
+                    if (sendButton) {
+                        sendButton.disabled = textarea.value.trim() === "";
+                    }
+                }
+
+                textarea.addEventListener("input", function () {
+                    resizeTextarea();
+                    updateSendButton();
+                });
+
+                /* Entrée : envoyer
+                                           Maj + Entrée : nouvelle ligne */
+
+                textarea.addEventListener("keydown", function (event) {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+
+                        if (textarea.value.trim() !== "") {
+                            form.requestSubmit();
+                        }
+                    }
+                });
+
+                updateSendButton();
+            }
+
+            /* ==========================================
+                                       ÉVITER LES DOUBLES SOUMISSIONS
+                                    ========================================== */
+
+            if (form) {
+                form.addEventListener("submit", function (event) {
+                    if (!textarea || textarea.value.trim() === "") {
+                        event.preventDefault();
+                        return;
+                    }
+
+                    if (sendButton) {
+                        sendButton.disabled = true;
+                        sendButton.innerHTML =
+                            '<i class="mdi mdi-loading mdi-spin"></i>';
+                    }
+                });
             }
         });
-    }
-
-});
-</script>
+    </script>
 
 {% endblock %}
