@@ -81,6 +81,7 @@ final class ParentMessagesApiController extends AbstractApiController
         ], 'Messages non lus');
     }
 
+
     #[Route('/{id}', name: 'api_mobile_parent_conversation', methods: ['GET', 'POST'], requirements: ['id' => '\d+'])]
     public function conversation(Request $request, int $id): JsonResponse
     {
@@ -107,8 +108,8 @@ final class ParentMessagesApiController extends AbstractApiController
             $this->em->flush();
         }
         $messages = $this->em->getRepository(MessageParent::class)->findBy(
-    ['parent' => $parent, 'ecole' => $school],
-    ['id' => 'ASC']
+            ['parent' => $parent, 'ecole' => $school],
+            ['id' => 'ASC']
         );
 
         // Quand le parent ouvre la conversation,
@@ -127,11 +128,18 @@ final class ParentMessagesApiController extends AbstractApiController
                 $this->em->flush();
             }
         }
-        return $this->success(['messages' => array_map(static fn(MessageParent $message): array => [
-            'id' => $message->getId(),
-            'contenu' => $message->getContenu(),
-            'deParent' => $message->isDeParent(),
-            'envoyeLe' => $message->getEnvoyeLe()->format(DATE_ATOM),
-        ], $messages)], 'Conversation parent');
+        return $this->success([
+            'messages' => array_map(static fn(MessageParent $message): array => [
+                'id' => $message->getId(),
+                'contenu' => $message->getContenu(),
+                'deParent' => $message->isDeParent(),
+
+                // Accusés de lecture
+                'luParParent' => $message->isLuParParent(),
+                'luParEcole' => $message->isLuParEcole(),
+
+                'envoyeLe' => $message->getEnvoyeLe()->format(DATE_ATOM),
+            ], $messages),
+        ], 'Conversation parent');
     }
 }

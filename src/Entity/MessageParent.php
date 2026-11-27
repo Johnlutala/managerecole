@@ -37,6 +37,9 @@ class MessageParent
     #[ORM\Column(options: ['default' => false])]
     private bool $luParParent = false;
 
+    #[ORM\Column(options: ['default' => false])]
+    private bool $luParEcole = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $envoyeLe;
 
@@ -93,6 +96,17 @@ class MessageParent
     public function setLuParParent(bool $lu): self
     {
         $this->luParParent = $lu;
+        return $this;
+    }
+
+    public function isLuParEcole(): bool
+    {
+        return $this->luParEcole;
+    }
+
+    public function setLuParEcole(bool $lu): self
+    {
+        $this->luParEcole = $lu;
         return $this;
     }
 }
