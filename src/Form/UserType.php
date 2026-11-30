@@ -3,6 +3,8 @@
 namespace App\Form;
 
 use App\Entity\User;
+use App\Entity\Ecole;
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
@@ -58,6 +60,7 @@ class UserType extends AbstractType
                     'Parent' => 'ROLE_PARENT',
                     'Professeur' => 'ROLE_PROFESSEUR',
                     'Agent' => 'ROLE_AGENT',
+                    'Préfet / caissier d’école' => 'ROLE_PREFET',
                 ],
                 'multiple' => true,
                 'expanded' => true,
@@ -65,6 +68,10 @@ class UserType extends AbstractType
                 'row_attr' => [
                     'class' => 'mb-0'
                 ],
+            ])
+            ->add('ecole', EntityType::class, [
+                'class' => Ecole::class, 'choice_label' => 'nom', 'required' => false,
+                'label' => 'École rattachée',
             ])
 
             ->add('enabled', ChoiceType::class, [

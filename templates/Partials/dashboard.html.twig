@@ -34,6 +34,11 @@
 					</a>
 				</li>
 
+				{% if is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') %}
+					<li class="side-nav-title">ESPACE FINANCE</li>
+					<li class="side-nav-item"><a href="{{ path('app_finance_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Caisse de mon école</span></a></li>
+				{% endif %}
+
 				{% if is_granted('ROLE_ADMIN') %}
 					<li class="side-nav-title">ESPACE ÉTABLISSEMENT</li>
 					<li class="side-nav-item">
@@ -127,7 +132,7 @@
 					<li class="side-nav-item"><a href="{{ path('app_presence_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="calendar-check-2"></i></span><span class="menu-text">Présences</span></a></li>
 
 					<li class="side-nav-title">ESPACE FINANCE</li>
-					<li class="side-nav-item"><a href="javascript:void(0)" class="side-nav-link disabled" aria-disabled="true"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Frais scolaires — bientôt</span></a></li>
+					<li class="side-nav-item"><a href="{{ path('app_finance_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Caisse et finances</span></a></li>
 
 					<li class="side-nav-title">ESPACE UTILISATEUR</li>
 					<li class="side-nav-item"><a href="{{ path('app_user_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="users"></i></span><span class="menu-text">Utilisateurs</span></a></li>

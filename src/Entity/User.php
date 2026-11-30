@@ -55,6 +55,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToOne(mappedBy: 'user')]
     private ?Professeur $professeur = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Ecole $ecole = null;
+
     /**
      * @var Collection<int, InscriptionEleve>
      */
@@ -198,6 +202,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
         return $this;
     }
+
+    public function getEcole(): ?Ecole { return $this->ecole; }
+    public function setEcole(?Ecole $ecole): static { $this->ecole = $ecole; return $this; }
 
     /**
      * @see UserInterface

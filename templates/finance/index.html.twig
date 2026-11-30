@@ -1,0 +1,484 @@
+{% extends 'base.html.twig' %}
+{% block title %}Gestion financière{% endblock %}
+{% block body %}
+<div class="content-page"><div class="container-fluid">
+    <div class="page-title-head d-flex align-items-center mb-3">
+        <div class="flex-grow-1">
+            <h4 class="fs-xl fw-bold m-0">Caisse et finance</h4>
+            <p class="text-muted mb-0">Le solde suit chaque entrée et chaque sortie de l’école.</p>
+        </div>
+    </div>
+
+    {% for type, messages in app.flashes %}
+        {% for message in messages %}
+            <div class="alert alert-{{ type == 'danger' ? 'danger' : (type == 'warning' ? 'warning' : 'success') }}">{{ message }}</div>
+        {% endfor %}
+    {% endfor %}
+
+    {% if ecoles %}
+        <form method="get" class="mb-3">
+            <input type="hidden" name="vue" value="{{ vue }}">
+            <select name="ecole" class="form-select w-auto d-inline-block" onchange="this.form.submit()">
+                {% if is_granted('ROLE_ADMIN') %}
+                    <option value="toutes" {{ ecole is null ? 'selected' }}>Toutes les écoles</option>
+                {% endif %}
+                {% for item in ecoles %}
+                    <option value="{{ item.id }}" {{ ecole and item.id == ecole.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                {% endfor %}
+            </select>
+        </form>
+
+        <div class="row">
+            {% for devise, total in totaux %}
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-body">
+                            <small class="text-muted">Caisse {{ devise }}</small>
+                            <div class="row mt-2">
+                                <div class="col">
+                                    <span class="text-muted small">Entrées</span>
+                                    <h5 class="text-success">+ {{ total.entrees|number_format(2, ',', ' ') }}</h5>
+                                </div>
+                                <div class="col">
+                                    <span class="text-muted small">Sorties</span>
+                                    <h5 class="text-danger">- {{ total.sorties|number_format(2, ',', ' ') }}</h5>
+                                </div>
+                                <div class="col">
+                                    <span class="text-muted small">Solde</span>
+                                    <h5>{{ total.solde|number_format(2, ',', ' ') }}</h5>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        {% set boutons = {
+            eleve: {label: 'Paiement élève', icon: 'ti-user-dollar', style: 'primary'},
+            decaissement: {label: 'Décaissement', icon: 'ti-cash-banknote-off', style: 'danger'},
+            historique: {label: 'Historique', icon: 'ti-history', style: 'secondary'},
+            configuration: {label: 'Configuration', icon: 'ti-settings', style: 'primary'},
+            agent: {label: 'Paiement agent', icon: 'ti-users', style: 'secondary'}
+        } %}
+        <div class="card mb-3">
+            <div class="card-body d-flex gap-2 flex-wrap">
+                {% for key, bouton in boutons %}
+                    {% if key == 'eleve' %}
+                        <button type="button" class="btn btn-outline-{{ bouton.style }}" data-bs-toggle="modal" data-bs-target="#modalPaiementEleve">
+                            <i class="ti {{ bouton.icon }} me-1"></i>{{ bouton.label }}
+                        </button>
+                    {% else %}
+                        <a href="{{ path('app_finance_index', {ecole: filtre, vue: key}) }}" class="btn {{ vue == key ? 'btn-' ~ bouton.style : 'btn-outline-' ~ bouton.style }}">
+                            <i class="ti {{ bouton.icon }} me-1"></i>{{ bouton.label }}
+                        </a>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+
+        {% if vue == 'configuration' %}
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0">Configuration des frais</h5></div>
+                <div class="card-body">
+                    <p class="small text-muted">Configurer un frais ne modifie pas la caisse. Seul un paiement validé est encaissé.</p>
+                    <form method="post">
+                        <input type="hidden" name="_token" value="{{ csrf_token('finance_frais') }}">
+                        <input type="hidden" name="action" value="frais">
+                        <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                        <input type="hidden" name="vue" value="configuration">
+                        {% if ecole %}
+                            <input type="hidden" name="ecole" value="{{ ecole.id }}">
+                        {% else %}
+                            <select name="ecole" class="form-select mb-2" required>
+                                <option value="">École concernée</option>
+                                {% for item in ecoles %}<option value="{{ item.id }}">{{ item.nom }}</option>{% endfor %}
+                            </select>
+                        {% endif %}
+                        <div class="mb-2"><input name="libelle" class="form-control" placeholder="Libellé du frais" required></div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <select name="categorie" class="form-select">
+                                    <option value="inscription">Frais d'inscription</option>
+                                    <option value="scolaire">Frais scolaire</option>
+                                    <option value="autre">Autres frais</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4"><input name="montant" class="form-control" type="number" step="0.01" min="0.01" placeholder="Montant" required></div>
+                            <div class="col-md-4">
+                                <select name="devise" class="form-select"><option>USD</option><option>CDF</option></select>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary mt-3">Enregistrer</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Historique des configurations</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead><tr><th>Date</th>{% if ecole is null %}<th>École</th>{% endif %}<th>Libellé</th><th>Catégorie</th><th>Agent</th><th class="text-end">Montant</th></tr></thead>
+                        <tbody>
+                        {% for f in frais %}
+                            <tr>
+                                <td>{{ f.createdAt ? f.createdAt|date('d/m/Y H:i') : '—' }}</td>
+                                {% if ecole is null %}<td>{{ f.ecole.nom }}</td>{% endif %}
+                                <td>{{ f.libelle }}</td>
+                                <td>{{ f.categorie }}</td>
+                                <td>{{ f.createdBy ? f.createdBy.firstname ~ ' ' ~ f.createdBy.lastname : '—' }}</td>
+                                <td class="text-end">{{ f.montant }} {{ f.devise }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="{{ ecole is null ? 6 : 5 }}" class="text-center text-muted py-4">Aucun frais configuré.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card mt-3">
+                <div class="card-header"><h5 class="mb-0">Rémunération du personnel</h5></div>
+                <div class="card-body">
+                    <p class="small text-muted">Cette configuration fixe le montant payé à un agent. Elle ne modifie pas la caisse tant qu’aucun paiement n’est enregistré.</p>
+                    <form method="post">
+                        <input type="hidden" name="_token" value="{{ csrf_token('finance_remuneration') }}">
+                        <input type="hidden" name="action" value="remuneration">
+                        <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                        <input type="hidden" name="personnel" id="remuneration-personnel" required>
+                        <input type="search" id="recherche-remuneration" class="form-control" placeholder="Rechercher par matricule, nom, postnom ou prénom" autocomplete="off">
+                        <div id="resultats-remuneration" class="list-group mt-2"></div>
+                        <p class="small mt-2 mb-2" id="agent-remuneration">Aucun agent sélectionné.</p>
+                        <div class="row g-2">
+                            <div class="col-md-5"><input name="libelle" class="form-control" placeholder="Libellé (salaire, prime…)" required></div>
+                            <div class="col-md-4"><input name="montant" class="form-control" type="number" step="0.01" min="0.01" placeholder="Montant" required></div>
+                            <div class="col-md-3"><select name="devise" class="form-select"><option>USD</option><option>CDF</option></select></div>
+                        </div>
+                        <button class="btn btn-primary mt-3">Enregistrer la rémunération</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card mt-3">
+                <div class="card-header"><h5 class="mb-0">Historique des rémunérations</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead><tr><th>Date</th>{% if ecole is null %}<th>École</th>{% endif %}<th>Agent</th><th>Libellé</th><th>État</th><th class="text-end">Montant</th></tr></thead>
+                        <tbody>
+                        {% for item in remunerations %}
+                            <tr>
+                                <td>{{ item.createdAt ? item.createdAt|date('d/m/Y H:i') : '—' }}</td>
+                                {% if ecole is null %}<td>{{ item.ecole.nom }}</td>{% endif %}
+                                <td>{{ item.beneficiaireLabel }}</td>
+                                <td>{{ item.libelle }}</td>
+                                <td>{{ item.enabled ? 'Active' : 'Remplacée' }}</td>
+                                <td class="text-end">{{ item.montant }} {{ item.devise }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="{{ ecole is null ? 6 : 5 }}" class="text-center text-muted py-4">Aucune rémunération configurée.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        {% elseif vue == 'decaissement' %}
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0">Décaissement</h5></div>
+                <div class="card-body">
+                    <p class="small text-muted">Chaque décaissement est une sortie : le solde diminue dès l’enregistrement.</p>
+                    <form method="post">
+                        <input type="hidden" name="_token" value="{{ csrf_token('finance_depense') }}">
+                        <input type="hidden" name="action" value="depense">
+                        <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                        <input type="hidden" name="vue" value="decaissement">
+                        {% if ecole %}
+                            <input type="hidden" name="ecole" value="{{ ecole.id }}">
+                        {% else %}
+                            <select name="ecole" class="form-select mb-2" required>
+                                <option value="">École concernée</option>
+                                {% for item in ecoles %}<option value="{{ item.id }}">{{ item.nom }}</option>{% endfor %}
+                            </select>
+                        {% endif %}
+                        <div class="row g-2">
+                            <div class="col-md-5"><input name="libelle" class="form-control" placeholder="Motif" required></div>
+                            <div class="col-md-3"><input name="montant" class="form-control" type="number" step="0.01" min="0.01" placeholder="Montant" required></div>
+                            <div class="col-md-2"><select name="devise" class="form-select"><option>USD</option><option>CDF</option></select></div>
+                            <div class="col-md-2"><input name="beneficiaire" class="form-control" placeholder="Bénéficiaire"></div>
+                        </div>
+                        <textarea name="observation" class="form-control mt-2" placeholder="Observation"></textarea>
+                        <button class="btn btn-danger mt-3">Décaisser</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Historique des décaissements</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead><tr><th>Date</th><th>Motif</th><th>Bénéficiaire</th><th>Agent</th><th class="text-end">Montant</th></tr></thead>
+                        <tbody>
+                        {% for d in depenses %}
+                            <tr>
+                                <td>{{ d.depenseLe|date('d/m/Y H:i') }}</td>
+                                <td>{{ d.libelle }}</td>
+                                <td>{{ d.beneficiaire ?: '—' }}</td>
+                                <td>{{ d.createdBy ? d.createdBy.firstname ~ ' ' ~ d.createdBy.lastname : '—' }}</td>
+                                <td class="text-end text-danger">- {{ d.montant }} {{ d.devise }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="5" class="text-center text-muted py-4">Aucun décaissement.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        {% elseif vue == 'agent' %}
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0">Paiement du personnel</h5></div>
+                <div class="card-body">
+                    <p class="small text-muted">Recherchez les agents, cochez ceux à payer, puis validez. Le montant utilisé est celui de leur rémunération configurée, et la caisse diminue aussitôt.</p>
+                    <form method="post" id="form-paiement-agent">
+                        <input type="hidden" name="_token" value="{{ csrf_token('finance_paiement_agent') }}">
+                        <input type="hidden" name="action" value="paiement_agent">
+                        <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                        <input type="search" id="recherche-agent" class="form-control" placeholder="Rechercher par matricule, nom, postnom ou prénom" autocomplete="off">
+                        <div class="table-responsive mt-3">
+                            <table class="table table-custom table-hover mb-0">
+                                <thead><tr><th style="width:40px"><input type="checkbox" id="agents-tous" title="Tout cocher"></th><th>Agent</th><th>École</th><th>Rôle</th><th>Rémunération</th></tr></thead>
+                                <tbody id="resultats-agent"><tr><td colspan="5" class="text-center text-muted py-4">Saisissez au moins deux lettres pour chercher.</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div class="row g-2 mt-2">
+                            <div class="col-md-4">
+                                <select name="mode" class="form-select">
+                                    <option value="especes">Espèces</option>
+                                    <option value="mobile_money">Mobile money</option>
+                                    <option value="banque">Banque</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8"><input name="observation" class="form-control" placeholder="Observation commune"></div>
+                        </div>
+                        <button class="btn btn-secondary mt-3">Payer la sélection</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h5 class="mb-0">Historique des paiements du personnel</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead><tr><th>Date</th><th>Bénéficiaire</th><th>Motif</th><th>Référence</th><th>Agent</th><th class="text-end">Montant</th></tr></thead>
+                        <tbody>
+                        {% for s in salaires %}
+                            <tr>
+                                <td>{{ s.payeLe|date('d/m/Y H:i') }}</td>
+                                <td>{{ s.beneficiaireLabel }}</td>
+                                <td>{{ s.libelle }}</td>
+                                <td>{{ s.reference }}</td>
+                                <td>{{ s.agent.firstname }} {{ s.agent.lastname }}</td>
+                                <td class="text-end text-danger">- {{ s.montant }} {{ s.devise }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="6" class="text-center text-muted py-4">Aucun paiement de personnel.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        {% else %}
+            <div class="card" id="historique">
+                <div class="card-header"><h5 class="mb-0">Historique général</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead><tr><th>Date</th>{% if ecole is null %}<th>École</th>{% endif %}<th>Sens</th><th>Nature</th><th>Libellé</th><th>Détail</th><th>Agent</th><th class="text-end">Montant</th></tr></thead>
+                        <tbody>
+                        {% for m in mouvements %}
+                            <tr>
+                                <td>{{ m.date|date('d/m/Y H:i') }}</td>
+                                {% if ecole is null %}<td>{{ m.ecole }}</td>{% endif %}
+                                <td><span class="badge {{ m.sens == 'entree' ? 'badge-soft-success' : 'badge-soft-danger' }}">{{ m.sens == 'entree' ? 'Entrée' : 'Sortie' }}</span></td>
+                                <td>{{ m.nature }}</td>
+                                <td>{{ m.libelle }}</td>
+                                <td>{{ m.detail ?: '—' }}</td>
+                                <td>{{ m.agent }}</td>
+                                <td class="text-end {{ m.sens == 'entree' ? 'text-success' : 'text-danger' }}">{{ m.sens == 'entree' ? '+' : '-' }} {{ m.montant }} {{ m.devise }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="{{ ecole is null ? 8 : 7 }}" class="text-center text-muted py-4">Aucune entrée ou sortie enregistrée.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="modal fade" id="modalPaiementEleve" tabindex="-1" aria-labelledby="modalPaiementEleveLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content">
+                    <form method="post" id="form-paiement-eleve">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalPaiementEleveLabel">Paiement élève</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                        </div>
+                        <div class="modal-body">
+                            <input type="hidden" name="_token" value="{{ csrf_token('finance_paiement_eleve') }}">
+                            <input type="hidden" name="action" value="paiement_eleve">
+                            <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                            <input type="hidden" name="cible" id="eleve-cible" required>
+                            <input type="search" id="recherche-eleve" class="form-control" placeholder="Matricule, nom, postnom ou prénom" autocomplete="off">
+                            <div id="resultats-eleve" class="list-group mt-2"></div>
+                            <div id="fiche-eleve" class="border rounded p-3 mt-3 d-none">
+                                <div class="row g-2 small">
+                                    <div class="col-md-6"><span class="text-muted">Nom complet</span><div class="fw-semibold" id="fiche-nom"></div></div>
+                                    <div class="col-md-6"><span class="text-muted">École</span><div class="fw-semibold" id="fiche-ecole"></div></div>
+                                    <div class="col-md-4"><span class="text-muted">Classe</span><div id="fiche-classe"></div></div>
+                                    <div class="col-md-4"><span class="text-muted">Option</span><div id="fiche-option"></div></div>
+                                    <div class="col-md-4"><span class="text-muted">Matricule</span><div id="fiche-matricule"></div></div>
+                                </div>
+                                <div class="row g-2 mt-2">
+                                    <div class="col-md-6">
+                                        <select name="frais" id="frais-eleve" class="form-select" required>
+                                            <option value="">Frais configuré</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3"><input name="montant" id="montant-eleve" class="form-control" type="number" step="0.01" min="0.01" placeholder="Montant" required></div>
+                                    <div class="col-md-3">
+                                        <select name="mode" class="form-select">
+                                            <option value="especes">Espèces</option>
+                                            <option value="mobile_money">Mobile money</option>
+                                            <option value="banque">Banque</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p class="small mt-2 mb-0" id="reste-eleve">Le montant ne peut pas dépasser le reste du frais configuré.</p>
+                                <textarea name="observation" class="form-control mt-2" placeholder="Observation"></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+                            <button class="btn btn-primary" id="valider-eleve" disabled>Encaisser</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="alert alert-warning">Aucune école n’est rattachée à votre compte.</div>
+    {% endif %}
+</div></div>
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    {% if ecoles %}
+        <script>
+            const filtreEcole = {{ filtre|json_encode|raw }};
+            const urlEleves = {{ path('app_finance_recherche_eleves')|json_encode|raw }};
+            const urlPersonnel = {{ path('app_finance_recherche_personnel')|json_encode|raw }};
+            const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+            let fraisCourants = [];
+
+            function brancherRecherche(input, rendre) {
+                if (!input) return;
+                let timer;
+                input.addEventListener('input', () => {
+                    clearTimeout(timer);
+                    const q = input.value.trim();
+                    if (q.length < 2) { rendre([]); return; }
+                    timer = setTimeout(() => {
+                        fetch(urlPersonnel + '?q=' + encodeURIComponent(q) + '&ecole=' + encodeURIComponent(filtreEcole))
+                            .then((response) => response.json())
+                            .then(rendre)
+                            .catch(() => rendre([]));
+                    }, 250);
+                });
+            }
+
+            const rechercheEleve = document.getElementById('recherche-eleve');
+            const resultatsEleve = document.getElementById('resultats-eleve');
+            const fiche = document.getElementById('fiche-eleve');
+            const fraisEleve = document.getElementById('frais-eleve');
+            const montantEleve = document.getElementById('montant-eleve');
+            const resteEleve = document.getElementById('reste-eleve');
+            const validerEleve = document.getElementById('valider-eleve');
+            if (rechercheEleve) {
+                let timer;
+                rechercheEleve.addEventListener('input', () => {
+                    clearTimeout(timer);
+                    const q = rechercheEleve.value.trim();
+                    fiche.classList.add('d-none');
+                    document.getElementById('eleve-cible').value = '';
+                    validerEleve.disabled = true;
+                    if (q.length < 2) { resultatsEleve.innerHTML = ''; return; }
+                    timer = setTimeout(() => {
+                        fetch(urlEleves + '?q=' + encodeURIComponent(q) + '&ecole=' + encodeURIComponent(filtreEcole))
+                            .then((response) => response.json())
+                            .then((lignes) => {
+                                resultatsEleve.innerHTML = lignes.map((ligne) => '<button type="button" class="list-group-item list-group-item-action" data-cible="' + esc(ligne.cible) + '"><strong>' + esc(ligne.nom) + '</strong><small class="d-block text-muted">' + esc(ligne.matricule) + ' · ' + esc(ligne.ecole) + '</small></button>').join('') || '<div class="list-group-item text-muted">Aucun élève trouvé.</div>';
+                            });
+                    }, 250);
+                });
+                resultatsEleve.addEventListener('click', (event) => {
+                    const bouton = event.target.closest('[data-cible]');
+                    if (!bouton) return;
+                    fetch(urlEleves + '?cible=' + encodeURIComponent(bouton.dataset.cible) + '&ecole=' + encodeURIComponent(filtreEcole))
+                        .then((response) => response.json())
+                        .then((profil) => {
+                            if (!profil.found) return;
+                            document.getElementById('eleve-cible').value = profil.cible;
+                            document.getElementById('fiche-nom').textContent = profil.nom;
+                            document.getElementById('fiche-ecole').textContent = profil.ecole;
+                            document.getElementById('fiche-classe').textContent = profil.classe;
+                            document.getElementById('fiche-option').textContent = profil.option;
+                            document.getElementById('fiche-matricule').textContent = profil.matricule || '—';
+                            fraisCourants = profil.frais || [];
+                            fraisEleve.innerHTML = '<option value="">Frais configuré</option>' + fraisCourants.map((fee) => '<option value="' + fee.id + '">' + esc(fee.libelle) + ' · ' + Number(fee.montant).toFixed(2) + ' ' + esc(fee.devise) + '</option>').join('');
+                            fiche.classList.remove('d-none');
+                            resultatsEleve.innerHTML = '';
+                            rechercheEleve.value = profil.nom;
+                            montantEleve.value = '';
+                            resteEleve.textContent = fraisCourants.length ? 'Choisissez le frais configuré. Le montant ne peut pas dépasser le reste.' : 'Aucun frais n’est configuré pour cette école.';
+                            validerEleve.disabled = fraisCourants.length === 0;
+                        });
+                });
+                fraisEleve.addEventListener('change', () => {
+                    const fee = fraisCourants.find((item) => String(item.id) === fraisEleve.value);
+                    if (!fee) {
+                        resteEleve.textContent = 'Choisissez le frais configuré. Le montant ne peut pas dépasser le reste.';
+                        montantEleve.removeAttribute('max');
+                        return;
+                    }
+                    resteEleve.textContent = 'Déjà payé : ' + Number(fee.deja).toFixed(2) + ' ' + fee.devise + ' · Reste : ' + Number(fee.reste).toFixed(2) + ' ' + fee.devise;
+                    montantEleve.max = Number(fee.reste).toFixed(2);
+                });
+            }
+
+            const resultatsAgent = document.getElementById('resultats-agent');
+            brancherRecherche(document.getElementById('recherche-agent'), (lignes) => {
+                if (!resultatsAgent) return;
+                resultatsAgent.innerHTML = lignes.length ? lignes.map((ligne) => {
+                    const config = ligne.configuration;
+                    const disabled = config ? '' : 'disabled';
+                    const detail = config ? esc(config.libelle) + ' · ' + esc(config.montant) + ' ' + esc(config.devise) : 'Aucune rémunération configurée';
+                    return '<tr><td><input type="checkbox" name="personnel[]" value="' + esc(ligne.key) + '" ' + disabled + '></td><td>' + esc(ligne.nom) + '<small class="d-block text-muted">' + esc(ligne.matricule) + '</small></td><td>' + esc(ligne.ecole) + '</td><td>' + esc(ligne.role) + '</td><td>' + detail + '</td></tr>';
+                }).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Aucun agent trouvé.</td></tr>';
+            });
+            document.getElementById('agents-tous')?.addEventListener('change', (event) => {
+                resultatsAgent?.querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach((box) => { box.checked = event.target.checked; });
+            });
+
+            const choixRemuneration = document.getElementById('remuneration-personnel');
+            const texteRemuneration = document.getElementById('agent-remuneration');
+            const resultatsRemuneration = document.getElementById('resultats-remuneration');
+            brancherRecherche(document.getElementById('recherche-remuneration'), (lignes) => {
+                if (!resultatsRemuneration) return;
+                resultatsRemuneration.innerHTML = lignes.map((ligne) => '<button type="button" class="list-group-item list-group-item-action" data-key="' + esc(ligne.key) + '" data-nom="' + esc(ligne.nom) + '"><strong>' + esc(ligne.nom) + '</strong><small class="d-block text-muted">' + esc(ligne.matricule) + ' · ' + esc(ligne.ecole) + ' · ' + esc(ligne.role) + '</small></button>').join('') || '<div class="list-group-item text-muted">Aucun agent trouvé.</div>';
+            });
+            resultatsRemuneration?.addEventListener('click', (event) => {
+                const bouton = event.target.closest('[data-key]');
+                if (!bouton || !choixRemuneration) return;
+                choixRemuneration.value = bouton.dataset.key;
+                texteRemuneration.textContent = 'Agent sélectionné : ' + bouton.dataset.nom;
+                resultatsRemuneration.innerHTML = '';
+            });
+        </script>
+    {% endif %}
+{% endblock %}

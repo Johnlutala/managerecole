@@ -32,6 +32,7 @@
                   <th>Ecole</th>
                   <th>Année Scolaire</th>
                   <th>Type</th>
+                  <th>Frais inscription</th>
                   <th>Statut</th>
                   <th>Etat</th>
                   <th class="text-center">Actions</th>
@@ -58,6 +59,14 @@
                     <td><span class="badge badge-soft-info">
                         {{ item.typeInscription ?: '—' }}</span>
                     </td>
+                    <td>
+                      {% set paiement = paiements[item.id]|default(null) %}
+                      {% if paiement and paiement.requis > 0 and paiement.paye >= paiement.requis %}
+                        <span class="badge badge-soft-success">{{ paiement.paye|number_format(2, ',', ' ') }} / {{ paiement.requis|number_format(2, ',', ' ') }} {{ paiement.devise }}</span>
+                      {% else %}
+                        <span class="badge badge-soft-warning">{{ paiement ? paiement.paye|number_format(2, ',', ' ') : '0,00' }} / {{ paiement ? paiement.requis|number_format(2, ',', ' ') : '—' }} {{ paiement ? paiement.devise : '' }}</span>
+                      {% endif %}
+                    </td>
                     <td><span class="badge badge-soft-{{ item.statut == 'validee' ? 'success' : 'warning' }}">
                         {{ item.statut|replace({'_': ' '})|title }}</span>
                     </td>
@@ -68,6 +77,7 @@
                           <i class="ti ti-eye fs-lg"></i></a>
                         <a href="{{ path('app_inscription_eleve_edit', {id: item.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle">
                           <i class="ti ti-edit fs-lg"></i></a>
+                        <a href="{{ path('app_finance_payer_inscription', {id: item.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle" title="Payer"><i class="ti ti-cash fs-lg"></i></a>
                         {% if item.statut != 'validee' %}
                           <form
                             method="post"

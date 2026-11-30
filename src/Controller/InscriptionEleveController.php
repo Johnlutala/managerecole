@@ -15,6 +15,8 @@ use App\Form\InscriptionEleveType;
 use App\Repository\EleveRepository;
 use App\Repository\InscriptionEleveRepository;
 use App\Repository\ParentsRepository;
+use App\Repository\FraisScolaireRepository;
+use App\Repository\PaiementRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -39,6 +41,8 @@ final class InscriptionEleveController extends AbstractController
         Request $request,
         InscriptionEleveRepository $repository,
         ParentsRepository $parents,
+        FraisScolaireRepository $frais,
+        PaiementRepository $paiements,
         EntityManagerInterface $entityManager
     ): Response {
         $inscription = new InscriptionEleve();
@@ -87,11 +91,19 @@ final class InscriptionEleveController extends AbstractController
                 return $this->redirectToRoute('app_inscription_eleve_index');
             }
         }
+        $inscriptions = $repository->findBy([], ['id' => 'DESC']);
+        $resumePaiements = [];
+        foreach ($inscriptions as $item) {
+            $fee = $item->getEtablissement() ? $frais->inscriptionPour($item->getEtablissement()) : null;
+            $resumePaiements[$item->getId()] = $fee ? [
+                'paye' => (float) $paiements->totalInscription($item),
+                'requis' => (float) $fee->getMontant(),
+                'devise' => $fee->getDevise(),
+            ] : null;
+        }
         return $this->render('inscription_eleve/index.html.twig', [
-            'inscription_eleves' => $repository->findBy(
-                [],
-                ['id' => 'DESC']
-            ),
+            'inscription_eleves' => $inscriptions,
+            'paiements' => $resumePaiements,
             'form' => $form->createView()
         ]);
     }
@@ -228,6 +240,8 @@ final class InscriptionEleveController extends AbstractController
         InscriptionEleve $inscription,
         EleveRepository $eleves,
         ParentsRepository $parents,
+        FraisScolaireRepository $frais,
+        PaiementRepository $paiements,
         EntityManagerInterface $entityManager
     ): Response {
         if (!$this->isCsrfTokenValid(
@@ -239,6 +253,14 @@ final class InscriptionEleveController extends AbstractController
 
         if ($inscription->getStatut() === 'validee') {
             $this->addFlash('info', 'Cette inscription est déjà validée.');
+            return $this->redirectToRoute('app_inscription_eleve_index');
+        }
+
+        $ecole = $inscription->getEtablissement();
+        $fraisInscription = $ecole ? $frais->inscriptionPour($ecole) : null;
+        $montantPaye = $paiements->totalInscription($inscription);
+        if (!$fraisInscription || (float) $montantPaye < (float) $fraisInscription->getMontant()) {
+            $this->addFlash('danger', 'Validation impossible : les frais d’inscription ne sont pas entièrement payés.');
             return $this->redirectToRoute('app_inscription_eleve_index');
         }
 
