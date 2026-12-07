@@ -1,4 +1,8 @@
 security:
+    role_hierarchy:
+        # Le promoteur a les mêmes droits que l'administrateur (toutes écoles).
+        ROLE_PROMOTEUR: [ROLE_ADMIN]
+
     password_hashers:
         App\Entity\User: 'auto'
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'

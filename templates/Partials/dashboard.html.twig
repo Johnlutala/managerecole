@@ -34,9 +34,13 @@
 					</a>
 				</li>
 
-				{% if is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') %}
+				{% if is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') or is_granted('ROLE_CAISSIER') %}
 					<li class="side-nav-title">ESPACE FINANCE</li>
 					<li class="side-nav-item"><a href="{{ path('app_finance_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Caisse de mon école</span></a></li>
+				{% endif %}
+
+				{% if is_granted('ROLE_PREFET') or is_granted('ROLE_DIRECTEUR') %}
+					<li class="side-nav-item"><a href="{{ path('app_personnel_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="id-card"></i></span><span class="menu-text">Espace personnel</span></a></li>
 				{% endif %}
 
 				{% if is_granted('ROLE_ADMIN') %}
@@ -136,6 +140,7 @@
 
 					<li class="side-nav-title">ESPACE UTILISATEUR</li>
 					<li class="side-nav-item"><a href="{{ path('app_user_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="users"></i></span><span class="menu-text">Utilisateurs</span></a></li>
+					<li class="side-nav-item"><a href="{{ path('app_personnel_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="id-card"></i></span><span class="menu-text">Espace personnel</span></a></li>
 				{% endif %}
 
 			</ul>

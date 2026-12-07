@@ -3,12 +3,15 @@
 namespace App\Controller;
 
 use App\Entity\Depense;
+use App\Entity\AutorisationPaie;
+use App\Service\AutorisationPaieService;
 use App\Entity\Ecole;
 use App\Entity\Eleve;
 use App\Entity\FraisScolaire;
 use App\Entity\InscriptionEleve;
 use App\Entity\Paiement;
 use App\Entity\PaiementPersonnel;
+use App\Entity\Personnel;
 use App\Entity\Professeur;
 use App\Entity\RemunerationPersonnel;
 use App\Entity\User;
@@ -18,6 +21,7 @@ use App\Repository\EleveRepository;
 use App\Repository\FraisScolaireRepository;
 use App\Repository\InscriptionEleveRepository;
 use App\Repository\PaiementPersonnelRepository;
+use App\Repository\AutorisationPaieRepository;
 use App\Repository\PaiementRepository;
 use App\Repository\ProfesseurRepository;
 use App\Repository\RemunerationPersonnelRepository;
@@ -33,6 +37,9 @@ use Symfony\Component\Routing\Attribute\Route;
 final class FinanceController extends AbstractController
 {
     private const VUES = ['historique', 'decaissement', 'configuration', 'agent'];
+    public function __construct(private readonly AutorisationPaieService $autorisations)
+    {
+    }
 
     #[Route('', name: 'index', methods: ['GET', 'POST'])]
     public function index(
@@ -61,7 +68,7 @@ final class FinanceController extends AbstractController
 
             $vue = match ($action) {
                 'frais', 'remuneration' => 'configuration',
-                'depense' => 'decaissement',
+                'depense', 'avance' => 'decaissement',
                 'paiement_eleve' => 'historique',
                 'paiement_agent' => 'agent',
                 default => $vue,
@@ -74,19 +81,21 @@ final class FinanceController extends AbstractController
             $ok = match ($action) {
                 'frais' => $postedSchool ? $this->configurerFrais($request, $postedSchool, $em) : $this->ecoleManquante(),
                 'depense' => $postedSchool ? $this->decaisser($request, $postedSchool, $em) : $this->ecoleManquante(),
+                'avance' => $postedSchool ? $this->avancerSalaire($request, $postedSchool, $paiements, $depenses, $paiementsPersonnel, $professeurs, $users, $remunerations, $em) : $this->ecoleManquante(),
                 'remuneration' => $this->configurerRemuneration($request, $school, $professeurs, $users, $remunerations, $em),
                 'paiement_eleve' => $this->encaisserEleve($request, $school, $frais, $paiements, $inscriptions, $eleves, $em),
-                'paiement_agent' => $this->payerAgents($request, $school, $professeurs, $users, $remunerations, $em),
+                'paiement_agent' => $this->payerAgents($request, $school, $professeurs, $users, $remunerations, $depenses, $em),
                 default => false,
             };
 
-            if (!in_array($action, ['frais', 'depense', 'remuneration', 'paiement_eleve', 'paiement_agent'], true)) {
+            if (!in_array($action, ['frais', 'depense', 'avance', 'remuneration', 'paiement_eleve', 'paiement_agent'], true)) {
                 $this->addFlash('danger', 'Action inconnue.');
             } elseif ($ok) {
                 $this->addFlash('success', match ($action) {
                     'frais' => 'Frais configuré.',
                     'remuneration' => 'Rémunération configurée.',
                     'depense' => 'Décaissement enregistré. Le solde de la caisse a été diminué.',
+                    'avance' => 'Avance sur salaire enregistrée. Elle sera déduite du prochain salaire de l’agent.',
                     'paiement_eleve' => 'Encaissement enregistré. Le solde de la caisse a été augmenté.',
                     default => 'Paiement du personnel enregistré. Le solde de la caisse a été diminué.',
                 });
@@ -256,29 +265,142 @@ final class FinanceController extends AbstractController
 
     private function decaisser(Request $request, Ecole $school, EntityManagerInterface $em): bool
     {
-        $libelle = trim($request->request->getString('libelle'));
-        $devise = $request->request->getString('devise', 'USD');
-        $montant = (float) $request->request->get('montant');
-        if ($libelle === '' || $montant <= 0 || !in_array($devise, ['USD', 'CDF'], true)) {
-            $this->addFlash('danger', 'Vérifiez le motif, le montant et la devise du décaissement.');
+        return $this->soumettreDecaissement(AutorisationPaie::TYPE_DEPENSE, $school, [
+            'libelle' => $request->request->getString('libelle'),
+            'devise' => $request->request->getString('devise', 'USD'),
+            'montant' => $request->request->get('montant'),
+            'beneficiaire' => $request->request->getString('beneficiaire'),
+            'observation' => $request->request->getString('observation'),
+        ]);
+    }
+
+    /**
+     * Un validateur (admin/promoteur) exécute tout de suite ; les autres envoient une demande à valider.
+     *
+     * @param array<string, mixed> $donnees
+     */
+    private function soumettreDecaissement(string $type, Ecole $school, array $donnees): bool
+    {
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        try {
+            $autorisation = $this->autorisations->demanderDecaissement($type, $school, $donnees, $user);
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
 
             return false;
         }
 
-        $depense = (new Depense())
-            ->setEcole($school)
-            ->setLibelle($libelle)
-            ->setMontant(number_format($montant, 2, '.', ''))
-            ->setDevise($devise)
-            ->setBeneficiaire($request->request->getString('beneficiaire') ?: null)
-            ->setObservation($request->request->getString('observation') ?: null);
-        if ($this->getUser() instanceof User) {
-            $depense->setCreatedBy($this->getUser());
+        if ($autorisation->isEnAttente()) {
+            $this->addFlash('warning', 'Demande envoyée : le décaissement sera effectué après validation par l’administrateur ou le promoteur.');
+
+            return false;
         }
-        $em->persist($depense);
-        $em->flush();
 
         return true;
+    }
+
+    private function avancerSalaire(
+        Request $request,
+        Ecole $school,
+        PaiementRepository $paiements,
+        DepenseRepository $depenses,
+        PaiementPersonnelRepository $paiementsPersonnel,
+        ProfesseurRepository $professeurs,
+        UserRepository $users,
+        RemunerationPersonnelRepository $remunerations,
+        EntityManagerInterface $em,
+    ): bool {
+        $cible = $this->resolvePersonnel($school, $request->request->getString('personnel'), $professeurs, $users);
+        if ($cible === []) {
+            $this->addFlash('danger', 'Choisissez un agent trouvé dans la base de données.');
+
+            return false;
+        }
+
+        return $this->soumettreDecaissement(AutorisationPaie::TYPE_AVANCE, $school, [
+            'personnel' => $request->request->getString('personnel'),
+            'mois' => $request->request->getString('mois'),
+            'montant' => $request->request->get('montant'),
+            'observation' => $request->request->getString('observation'),
+        ]);
+    }
+
+    #[Route('/autorisations', name: 'autorisations', methods: ['GET'])]
+    public function autorisationsListe(Request $request, EcoleRepository $ecoles, AutorisationPaieRepository $repo): Response
+    {
+        $schools = $this->schools($ecoles);
+        $statut = $request->query->getString('statut', AutorisationPaie::STATUT_ATTENTE);
+        $statut = $statut === 'toutes' ? null : $statut;
+
+        return $this->render('finance/autorisations.html.twig', [
+            'autorisations' => $repo->rechercher($schools, $statut, null),
+            'ecoles' => $schools,
+            'statut' => $statut ?? 'toutes',
+            'validateur' => $this->isGranted('ROLE_ADMIN'),
+            'mois' => date('Y-m'),
+        ]);
+    }
+
+    #[Route('/autorisations/salaire', name: 'autorisation_salaire', methods: ['POST'])]
+    public function autorisationSalaire(Request $request, EcoleRepository $ecoles): Response
+    {
+        if (!$this->isCsrfTokenValid('autorisation_salaire', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $user = $this->getUser();
+        $school = $ecoles->find($request->request->getInt('ecole'));
+        if (!$user instanceof User || !$school || !$this->canAccess($school)) {
+            throw $this->createAccessDeniedException();
+        }
+
+        try {
+            $autorisation = $this->autorisations->demanderSalaire($school, $request->request->getString('mois'), $user);
+            $this->addFlash($autorisation->isEnAttente() ? 'warning' : 'success', $autorisation->isEnAttente()
+                ? 'Demande envoyée : la paie de '.$autorisation->getMois().' attend la validation de l’administrateur.'
+                : 'Paie de '.$autorisation->getMois().' autorisée pour '.$school->getNom().'.');
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
+        }
+
+        return $this->redirectToRoute('app_finance_autorisations');
+    }
+
+    #[Route('/autorisations/{id}/decider', name: 'autorisation_decider', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function autorisationDecider(AutorisationPaie $autorisation, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        if (!$this->isCsrfTokenValid('autorisation_'.$autorisation->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $valider = $request->request->getString('decision') === 'valider';
+        try {
+            $this->autorisations->decider($autorisation, $user, $valider, $request->request->getString('motif') ?: null);
+            $this->addFlash('success', $valider ? 'Demande validée.' : 'Demande refusée.');
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
+        }
+
+        return $this->redirectToRoute('app_finance_autorisations');
+    }
+
+    private function autoriserPaie(Ecole $school, string $mois, User $agent): bool
+    {
+        if ($this->isGranted('ROLE_ADMIN')) {
+            $this->autorisations->demanderSalaire($school, $mois, $agent);
+
+            return true;
+        }
+
+        return $this->autorisations->salaireAutorise($school, $mois);
     }
 
     private function ecoleManquante(): bool
@@ -306,7 +428,7 @@ final class FinanceController extends AbstractController
             return false;
         }
 
-        $school = $cible['professeur']?->getEcole() ?? $cible['personnel']?->getEcole();
+        $school = $cible['professeur']?->getEcole() ?? $cible['personnel']?->getEcole() ?? $cible['fiche']?->getEcole();
         if (!$school) {
             $this->addFlash('danger', 'Cet agent n’est rattaché à aucune école.');
 
@@ -315,7 +437,9 @@ final class FinanceController extends AbstractController
 
         $anciennes = $remunerations->findBy($cible['professeur']
             ? ['professeur' => $cible['professeur'], 'deleted' => false]
-            : ['personnel' => $cible['personnel'], 'deleted' => false]);
+            : ($cible['fiche']
+                ? ['fiche' => $cible['fiche'], 'deleted' => false]
+                : ['personnel' => $cible['personnel'], 'deleted' => false]));
         foreach ($anciennes as $ancienne) {
             $ancienne->setEnabled(false);
         }
@@ -324,6 +448,7 @@ final class FinanceController extends AbstractController
             ->setEcole($school)
             ->setProfesseur($cible['professeur'])
             ->setPersonnel($cible['personnel'])
+            ->setFiche($cible['fiche'])
             ->setLibelle($libelle)
             ->setMontant(number_format($montant, 2, '.', ''))
             ->setDevise($devise);
@@ -393,6 +518,7 @@ final class FinanceController extends AbstractController
         ProfesseurRepository $professeurs,
         UserRepository $users,
         RemunerationPersonnelRepository $remunerations,
+        DepenseRepository $depenses,
         EntityManagerInterface $em,
     ): bool {
         $agent = $this->getUser();
@@ -414,25 +540,47 @@ final class FinanceController extends AbstractController
 
         $payes = 0;
         $ignores = [];
+        $nonAutorises = [];
+        $moisPaie = $request->request->getString('mois_paie');
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $moisPaie) !== 1) {
+            $moisPaie = date('Y-m');
+        }
         foreach ($cles as $cle) {
             if (!is_string($cle)) {
                 continue;
             }
             $cible = $this->resolvePersonnel($filtre, $cle, $professeurs, $users);
-            $config = $cible === [] ? null : $remunerations->activePour($cible['professeur'], $cible['personnel']);
-            $school = $cible === [] ? null : ($cible['professeur']?->getEcole() ?? $cible['personnel']?->getEcole());
+            $config = $cible === [] ? null : $remunerations->activePour($cible['professeur'], $cible['personnel'], $cible['fiche']);
+            $school = $cible === [] ? null : ($cible['professeur']?->getEcole() ?? $cible['personnel']?->getEcole() ?? $cible['fiche']?->getEcole());
             if ($cible === [] || !$config || !$config->isEnabled() || !$school) {
                 $ignores[] = $cle;
                 continue;
+            }
+            if (!$this->autoriserPaie($school, $moisPaie, $agent)) {
+                $nonAutorises[$school->getNom()] = true;
+                continue;
+            }
+
+            $net = (float) $config->getMontant();
+            $retenues = 0.0;
+            foreach ($depenses->avancesNonRetenues($cible['professeur'], $cible['personnel'], $cible['fiche']) as $avance) {
+                $montantAvance = (float) $avance->getMontant();
+                if ($avance->getDevise() !== $config->getDevise() || $avance->getMoisConcerne() > date('Y-m') || $montantAvance > $net + 0.001) {
+                    continue;
+                }
+                $net -= $montantAvance;
+                $retenues += $montantAvance;
+                $avance->setRetenue(true);
             }
 
             $paiement = (new PaiementPersonnel())
                 ->setEcole($school)
                 ->setProfesseur($cible['professeur'])
                 ->setPersonnel($cible['personnel'])
+                ->setFiche($cible['fiche'])
                 ->setAgent($agent)
-                ->setLibelle($config->getLibelle())
-                ->setMontant($config->getMontant())
+                ->setLibelle($retenues > 0 ? mb_substr($config->getLibelle(), 0, 100).' (avance déduite : '.number_format($retenues, 2, ',', ' ').')' : $config->getLibelle())
+                ->setMontant(number_format(max(0, $net), 2, '.', ''))
                 ->setDevise($config->getDevise())
                 ->setModePaiement($mode)
                 ->setObservation($request->request->getString('observation') ?: null);
@@ -442,12 +590,20 @@ final class FinanceController extends AbstractController
         }
 
         if ($payes === 0) {
+            if ($nonAutorises !== []) {
+                $this->addFlash('danger', 'Paie de '.$moisPaie.' non autorisée pour : '.implode(', ', array_keys($nonAutorises)).'. Demandez l’autorisation à l’administrateur ou au promoteur (Finance > Autorisations).');
+
+                return false;
+            }
             $this->addFlash('danger', 'Aucun agent sélectionné n’a de rémunération active. Configurez-la d’abord.');
 
             return false;
         }
 
         $em->flush();
+        if ($nonAutorises !== []) {
+            $this->addFlash('warning', 'Paie non autorisée pour : '.implode(', ', array_keys($nonAutorises)).'.');
+        }
         if ($ignores !== []) {
             $this->addFlash('warning', 'Certains agents n’ont pas été payés : leur rémunération n’est pas configurée.');
         }
@@ -485,7 +641,7 @@ final class FinanceController extends AbstractController
             $lignes[] = [
                 'date' => $depense->getDepenseLe() ?? new \DateTimeImmutable(),
                 'sens' => 'sortie',
-                'nature' => 'Décaissement',
+                'nature' => $depense->isAvance() ? 'Avance sur salaire' : 'Décaissement',
                 'ecole' => (string) $depense->getEcole()?->getNom(),
                 'libelle' => $depense->getLibelle(),
                 'detail' => (string) $depense->getBeneficiaire(),
@@ -697,7 +853,9 @@ final class FinanceController extends AbstractController
             ->leftJoin('u.parent', 'parentLie')
             ->andWhere('u.ecole IN (:ecoles)')
             ->andWhere('u.deleted = false OR u.deleted IS NULL')
+            ->leftJoin('u.fiche', 'ficheLiee')
             ->andWhere('professeur.id IS NULL')
+            ->andWhere('ficheLiee.id IS NULL')
             ->andWhere('u.eleve IS NULL')
             ->andWhere('parentLie.id IS NULL')
             ->andWhere('u.firstname LIKE :terme OR u.lastname LIKE :terme OR u.username LIKE :terme')
@@ -722,11 +880,39 @@ final class FinanceController extends AbstractController
             ];
         }
 
+        $fiches = $this->container->get('doctrine')->getRepository(Personnel::class)->createQueryBuilder('f')
+            ->innerJoin('f.fonction', 'fonction')
+            ->addSelect('fonction')
+            ->andWhere('f.ecole IN (:ecoles)')
+            ->andWhere('f.deleted = false OR f.deleted IS NULL')
+            ->andWhere('f.enabled = true')
+            ->andWhere('f.matricule LIKE :terme OR f.nom LIKE :terme OR f.postnom LIKE :terme OR f.prenom LIKE :terme')
+            ->setParameter('ecoles', $ids)
+            ->setParameter('terme', $like)
+            ->setMaxResults(20)
+            ->getQuery()
+            ->getResult();
+        foreach ($fiches as $fiche) {
+            $config = $remunerations->activePour(null, null, $fiche);
+            $resultats[] = [
+                'key' => 'fiche-'.$fiche->getId(),
+                'matricule' => $fiche->getMatricule(),
+                'nom' => $fiche->getNomComplet(),
+                'ecole' => (string) $fiche->getEcole()?->getNom(),
+                'role' => $fiche->getFonction()->getNom(),
+                'configuration' => $config ? [
+                    'libelle' => $config->getLibelle(),
+                    'montant' => $config->getMontant(),
+                    'devise' => $config->getDevise(),
+                ] : null,
+            ];
+        }
+
         return $resultats;
     }
 
     /**
-     * @return array{professeur: ?Professeur, personnel: ?User}|array{}
+     * @return array{professeur: ?Professeur, personnel: ?User, fiche: ?Personnel}|array{}
      */
     private function resolvePersonnel(?Ecole $filtre, string $key, ProfesseurRepository $professeurs, UserRepository $users): array
     {
@@ -734,14 +920,21 @@ final class FinanceController extends AbstractController
             $professeur = $professeurs->find((int) $match[1]);
             $school = $professeur?->getEcole();
             if ($professeur instanceof Professeur && !$professeur->isDeleted() && $school && $this->canAccess($school) && (!$filtre || $filtre->getId() === $school->getId())) {
-                return ['professeur' => $professeur, 'personnel' => null];
+                return ['professeur' => $professeur, 'personnel' => null, 'fiche' => null];
+            }
+        }
+        if (preg_match('/^fiche-(\d+)$/', $key, $match) === 1) {
+            $fiche = $this->container->get('doctrine')->getRepository(Personnel::class)->find((int) $match[1]);
+            $school = $fiche?->getEcole();
+            if ($fiche instanceof Personnel && !$fiche->isDeleted() && $fiche->isEnabled() && $school && $this->canAccess($school) && (!$filtre || $filtre->getId() === $school->getId())) {
+                return ['professeur' => null, 'personnel' => null, 'fiche' => $fiche];
             }
         }
         if (preg_match('/^user-(\d+)$/', $key, $match) === 1) {
             $user = $users->find((int) $match[1]);
             $school = $user?->getEcole();
-            if ($user instanceof User && !$user->isDeleted() && !$user->getEleve() && !$user->getParent() && $school && $this->canAccess($school) && (!$filtre || $filtre->getId() === $school->getId())) {
-                return ['professeur' => null, 'personnel' => $user];
+            if ($user instanceof User && !$user->isDeleted() && !$user->getEleve() && !$user->getParent() && !$user->getFiche() && $school && $this->canAccess($school) && (!$filtre || $filtre->getId() === $school->getId())) {
+                return ['professeur' => null, 'personnel' => $user, 'fiche' => null];
             }
         }
 

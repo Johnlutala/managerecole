@@ -4,6 +4,7 @@ namespace App\Form;
 
 use App\Entity\User;
 use App\Entity\Ecole;
+use App\Repository\FonctionRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -14,6 +15,29 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class UserType extends AbstractType
 {
+    public function __construct(private readonly FonctionRepository $fonctions)
+    {
+    }
+
+    /** @return array<string, string> */
+    private function choixRoles(): array
+    {
+        $choix = [
+            'Utilisateur' => 'ROLE_USER',
+            'Administrateur' => 'ROLE_ADMIN',
+            'Élève' => 'ROLE_ELEVE',
+            'Parent' => 'ROLE_PARENT',
+            'Professeur' => 'ROLE_PROFESSEUR',
+            'Agent' => 'ROLE_AGENT',
+        ];
+        // Les fonctions du personnel donnent le même rôle à la connexion.
+        foreach ($this->fonctions->toutes() as $fonction) {
+            $choix[$fonction->getNom()] = $fonction->getRole();
+        }
+
+        return $choix;
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -53,15 +77,7 @@ class UserType extends AbstractType
 
             ->add('roles', ChoiceType::class, [
                 'label' => 'Rôle(s)',
-                'choices' => [
-                    'Utilisateur' => 'ROLE_USER',
-                    'Administrateur' => 'ROLE_ADMIN',
-                    'Élève' => 'ROLE_ELEVE',
-                    'Parent' => 'ROLE_PARENT',
-                    'Professeur' => 'ROLE_PROFESSEUR',
-                    'Agent' => 'ROLE_AGENT',
-                    'Préfet / caissier d’école' => 'ROLE_PREFET',
-                ],
+                'choices' => $this->choixRoles(),
                 'multiple' => true,
                 'expanded' => true,
                 'required' => false,

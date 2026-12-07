@@ -1,0 +1,85 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Autorisations de paie{% endblock %}
+
+{% block body %}
+	<div class="wrapper">
+		<div class="content-page">
+			<div class="container-fluid">
+				{% for type, messages in app.flashes %}
+					{% for message in messages %}
+						<div class="alert alert-{{ type in ['success', 'danger', 'warning'] ? type : 'info' }}">{{ message }}</div>
+					{% endfor %}
+				{% endfor %}
+
+				<div class="page-title-head d-flex align-items-center mb-3">
+					<div class="flex-grow-1">
+						<h4 class="fs-xl fw-bold m-0">Autorisations de paie</h4>
+						<p class="text-muted mb-0">Aucune paie ni aucun décaissement n’est effectué sans validation de l’administrateur ou du promoteur.</p>
+					</div>
+					<a href="{{ path('app_finance_index') }}" class="btn btn-light"><i class="ti ti-arrow-left me-1"></i>Retour à la caisse</a>
+				</div>
+
+				<div class="card mb-3">
+					<div class="card-header"><h5 class="mb-0">Demander l’autorisation de payer un mois</h5></div>
+					<div class="card-body">
+						<form method="post" action="{{ path('app_finance_autorisation_salaire') }}" class="row g-2 align-items-end">
+							<input type="hidden" name="_token" value="{{ csrf_token('autorisation_salaire') }}">
+							<div class="col-md-4">
+								<label class="form-label">École</label>
+								<select name="ecole" class="form-select" required>
+									{% for e in ecoles %}<option value="{{ e.id }}">{{ e.nom }}</option>{% endfor %}
+								</select>
+							</div>
+							<div class="col-md-3">
+								<label class="form-label">Mois à payer</label>
+								<input type="month" name="mois" class="form-control" value="{{ mois }}" required>
+							</div>
+							<div class="col-md-3"><button class="btn btn-primary" type="submit">{{ validateur ? 'Autoriser' : 'Envoyer la demande' }}</button></div>
+						</form>
+					</div>
+				</div>
+
+				<div class="card">
+					<div class="card-header d-flex gap-2 flex-wrap">
+						{% for s, label in {'en_attente': 'En attente', 'validee': 'Validées', 'executee': 'Exécutées', 'refusee': 'Refusées', 'toutes': 'Toutes'} %}
+							<a href="{{ path('app_finance_autorisations', {statut: s}) }}" class="btn btn-sm {{ statut == s ? 'btn-primary' : 'btn-light' }}">{{ label }}</a>
+						{% endfor %}
+					</div>
+					<div class="table-responsive">
+						<table class="table table-custom table-hover mb-0">
+							<thead><tr class="text-uppercase fs-xxs"><th>Demande</th><th>École</th><th>Mois</th><th>Montant</th><th>Demandeur</th><th>Statut</th><th>Décision</th><th class="text-center">Actions</th></tr></thead>
+							<tbody>
+								{% for a in autorisations %}
+									<tr>
+										<td>{{ a.libelle }}<div class="small text-muted">{{ a.createdAt|date('d/m/Y H:i') }}</div></td>
+										<td>{{ a.ecole.nom }}</td>
+										<td>{{ a.mois ?: '—' }}</td>
+										<td>{{ a.montant ? a.montant|number_format(2, ',', ' ') ~ ' ' ~ (a.devise ?: '') : '—' }}</td>
+										<td>{{ a.demandeur.firstname }} {{ a.demandeur.lastname }}</td>
+										<td>
+											<span class="badge {{ a.statut == 'en_attente' ? 'badge-soft-warning' : (a.statut == 'refusee' ? 'badge-soft-danger' : 'badge-soft-success') }}">{{ {'en_attente': 'En attente', 'validee': 'Validée', 'executee': 'Exécutée', 'refusee': 'Refusée'}[a.statut] }}</span>
+										</td>
+										<td>{% if a.validateur %}{{ a.validateur.firstname }} {{ a.validateur.lastname }}<div class="small text-muted">{{ a.decideLe|date('d/m/Y H:i') }}{{ a.motif ? ' — ' ~ a.motif }}</div>{% else %}—{% endif %}</td>
+										<td>
+											{% if validateur and a.enAttente %}
+												<form method="post" action="{{ path('app_finance_autorisation_decider', {id: a.id}) }}" class="d-flex gap-1">
+													<input type="hidden" name="_token" value="{{ csrf_token('autorisation_' ~ a.id) }}">
+													<input type="text" name="motif" class="form-control form-control-sm" placeholder="Motif (refus)">
+													<button name="decision" value="valider" class="btn btn-sm btn-success">Valider</button>
+													<button name="decision" value="refuser" class="btn btn-sm btn-outline-danger">Refuser</button>
+												</form>
+											{% endif %}
+										</td>
+									</tr>
+								{% else %}
+									<tr><td colspan="8" class="text-center text-muted py-4">Aucune demande.</td></tr>
+								{% endfor %}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+{% endblock %}

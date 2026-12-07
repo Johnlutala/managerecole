@@ -1,0 +1,72 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Fonctions du personnel{% endblock %}
+
+{% block body %}
+	<div class="wrapper">
+		<div class="content-page">
+			<div class="container-fluid">
+				{% for type, messages in app.flashes %}
+					{% for message in messages %}
+						<div class="alert alert-{{ type in ['success', 'danger', 'warning'] ? type : 'info' }}">{{ message }}</div>
+					{% endfor %}
+				{% endfor %}
+
+				<div class="page-title-head d-flex align-items-center mb-3">
+					<div class="flex-grow-1">
+						<h4 class="fs-xl fw-bold m-0">Fonctions du personnel</h4>
+						<p class="text-muted mb-0">Chaque fonction devient le rôle de connexion de l’agent.</p>
+					</div>
+					<a href="{{ path('app_personnel_index') }}" class="btn btn-light"><i class="ti ti-arrow-left me-1"></i>Retour au personnel</a>
+				</div>
+
+				<div class="row g-3">
+					<div class="col-lg-4">
+						<div class="card">
+							<div class="card-header"><h5 class="mb-0">{{ edition ? 'Modifier « ' ~ edition.nom ~ ' »' : 'Nouvelle fonction' }}</h5></div>
+							<div class="card-body">
+								{{ form_start(form) }}
+									{{ form_errors(form) }}
+									{{ form_row(form.nom) }}
+									{{ form_row(form.global) }}
+									{% if edition %}<p class="small text-muted">Rôle de connexion : <code>{{ edition.role }}</code> (non modifiable)</p>{% endif %}
+									<button class="btn btn-primary" type="submit">Enregistrer</button>
+									{% if edition %}<a href="{{ path('app_personnel_fonctions') }}" class="btn btn-light">Annuler</a>{% endif %}
+								{{ form_end(form) }}
+							</div>
+						</div>
+					</div>
+					<div class="col-lg-8">
+						<div class="card">
+							<div class="table-responsive">
+								<table class="table table-custom table-hover mb-0">
+									<thead><tr class="text-uppercase fs-xxs"><th>Fonction</th><th>Rôle de connexion</th><th>Portée</th><th class="text-center">Actions</th></tr></thead>
+									<tbody>
+										{% for f in fonctions %}
+											<tr>
+												<td>{{ f.nom }}</td>
+												<td><code>{{ f.role }}</code></td>
+												<td>{{ f.global ? 'Toutes les écoles' : 'Son école' }}</td>
+												<td>
+													<div class="d-flex justify-content-center gap-1">
+														<a href="{{ path('app_personnel_fonction_edit', {id: f.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle" title="Modifier"><i class="ti ti-edit fs-lg"></i></a>
+														<form method="post" action="{{ path('app_personnel_fonction_delete', {id: f.id}) }}" onsubmit="return confirm('Supprimer cette fonction ?');">
+															<input type="hidden" name="_token" value="{{ csrf_token('fonction_delete_' ~ f.id) }}">
+															<button class="btn btn-default btn-icon btn-sm rounded-circle text-danger" title="Supprimer"><i class="ti ti-trash fs-lg"></i></button>
+														</form>
+													</div>
+												</td>
+											</tr>
+										{% else %}
+											<tr><td colspan="4" class="text-center text-muted py-4">Aucune fonction.</td></tr>
+										{% endfor %}
+									</tbody>
+								</table>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+{% endblock %}

@@ -29,6 +29,10 @@ class RemunerationPersonnel
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $personnel = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Personnel $fiche = null;
+
     #[ORM\Column(length: 150)]
     private string $libelle = '';
 
@@ -79,6 +83,18 @@ class RemunerationPersonnel
         return $this;
     }
 
+    public function getFiche(): ?Personnel
+    {
+        return $this->fiche;
+    }
+
+    public function setFiche(?Personnel $fiche): static
+    {
+        $this->fiche = $fiche;
+
+        return $this;
+    }
+
     public function getLibelle(): string
     {
         return $this->libelle;
@@ -119,6 +135,9 @@ class RemunerationPersonnel
     {
         if ($this->professeur) {
             return trim($this->professeur->getNom().' '.$this->professeur->getPostnom().' '.$this->professeur->getPrenom());
+        }
+        if ($this->fiche) {
+            return $this->fiche->getNomComplet();
         }
         if ($this->personnel) {
             $name = trim(($this->personnel->getLastname() ?? '').' '.($this->personnel->getFirstname() ?? ''));

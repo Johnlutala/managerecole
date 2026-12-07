@@ -1,0 +1,52 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ titre }}{% endblock %}
+
+{% block body %}
+	<div class="wrapper">
+		<div class="content-page">
+			<div class="container-fluid">
+				<div class="page-title-head d-flex align-items-center mb-3">
+					<div class="flex-grow-1">
+						<h4 class="fs-xl fw-bold m-0">{{ titre }}</h4>
+						{% if personnel.id %}<p class="text-muted mb-0">Matricule : {{ personnel.matricule }}</p>{% endif %}
+					</div>
+					<a href="{{ path('app_personnel_index') }}" class="btn btn-light"><i class="ti ti-arrow-left me-1"></i>Retour</a>
+				</div>
+
+				<div class="card">
+					<div class="card-body">
+						{{ form_start(form) }}
+							{{ form_errors(form) }}
+							<div class="row g-3">
+								<div class="col-md-4">{{ form_row(form.nom) }}</div>
+								<div class="col-md-4">{{ form_row(form.postnom) }}</div>
+								<div class="col-md-4">{{ form_row(form.prenom) }}</div>
+								<div class="col-md-4">{{ form_row(form.sexe) }}</div>
+								<div class="col-md-4">{{ form_row(form.telephone) }}</div>
+								<div class="col-md-4">{{ form_row(form.email) }}</div>
+								<div class="col-md-4">
+									{{ form_row(form.fonction) }}
+									{% if form.fonction.vars.disabled %}<small class="text-muted">Seul un administrateur peut changer la fonction d’un agent qui a un compte.</small>{% endif %}
+								</div>
+								{% if form.ecole is defined %}
+									<div class="col-md-4">
+										{{ form_row(form.ecole) }}
+										<small class="text-muted">Laissez vide uniquement pour une fonction à accès global (promoteur).</small>
+									</div>
+								{% else %}
+									<div class="col-md-4"><label class="form-label">École d’affectation</label><input class="form-control" value="{{ personnel.ecole ? personnel.ecole.nom : '—' }}" disabled></div>
+								{% endif %}
+								<div class="col-md-4">{{ form_row(form.enabled) }}</div>
+							</div>
+							<div class="mt-4 d-flex gap-2">
+								<button class="btn btn-primary" type="submit">Enregistrer</button>
+								<a href="{{ path('app_personnel_index') }}" class="btn btn-light">Annuler</a>
+							</div>
+						{{ form_end(form) }}
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+{% endblock %}

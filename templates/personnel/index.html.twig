@@ -1,0 +1,138 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Espace personnel{% endblock %}
+
+{% block body %}
+	<div class="wrapper">
+		<div class="content-page">
+			<div class="container-fluid">
+				{% for type, messages in app.flashes %}
+					{% for message in messages %}
+						<div class="alert alert-{{ type in ['success', 'danger', 'warning'] ? type : 'info' }}">{{ message }}</div>
+					{% endfor %}
+				{% endfor %}
+
+				<div class="page-title-head d-flex align-items-center mb-3">
+					<div class="flex-grow-1">
+						<h4 class="fs-xl fw-bold m-0">Espace personnel</h4>
+						<p class="text-muted mb-0">{{ admin ? 'Tout le personnel, toutes écoles confondues.' : 'Le personnel de votre école.' }}</p>
+					</div>
+					<div class="text-end">
+						<ol class="breadcrumb m-0 py-0">
+							<li class="breadcrumb-item"><a href="javascript:void(0);">{{ admin ? 'ADMIN' : 'ÉCOLE' }}</a></li>
+							<li class="breadcrumb-item active">Personnel</li>
+						</ol>
+					</div>
+				</div>
+
+				<div data-table data-table-rows-per-page="10" class="card">
+					<div class="card-header border-light d-flex justify-content-between flex-wrap gap-2">
+						<form method="get" action="{{ path('app_personnel_index') }}" class="d-flex gap-2 align-items-center flex-wrap">
+							<div class="app-search">
+								<input data-table-search type="search" name="q" value="{{ filtres.q }}" class="form-control" placeholder="Matricule, nom, téléphone, e-mail">
+								<i data-lucide="search" class="app-search-icon text-muted"></i>
+							</div>
+							{% if admin %}
+								<select class="form-select w-auto" name="ecole" onchange="this.form.submit()">
+									<option value="">Toutes les écoles</option>
+									{% for e in ecoles %}
+										<option value="{{ e.id }}" {{ filtres.ecole == e.id ? 'selected' : '' }}>{{ e.nom }}</option>
+									{% endfor %}
+								</select>
+							{% endif %}
+							<select class="form-select w-auto" name="fonction" onchange="this.form.submit()">
+								<option value="">Toutes les fonctions</option>
+								{% for f in fonctions %}
+									<option value="{{ f.id }}" {{ filtres.fonction == f.id ? 'selected' : '' }}>{{ f.nom }}</option>
+								{% endfor %}
+							</select>
+							<select class="form-select w-auto" name="statut" onchange="this.form.submit()">
+								<option value="">Tous les statuts</option>
+								<option value="1" {{ filtres.statut == '1' ? 'selected' : '' }}>Actif</option>
+								<option value="0" {{ filtres.statut == '0' ? 'selected' : '' }}>Inactif</option>
+							</select>
+							<button class="btn btn-light" type="submit">Filtrer</button>
+						</form>
+
+						<div class="d-flex gap-2">
+							{% if admin %}
+								<a href="{{ path('app_personnel_fonctions') }}" class="btn btn-outline-secondary"><i class="ti ti-id-badge-2 me-1"></i>Fonctions</a>
+							{% endif %}
+							<a href="{{ path('app_personnel_new') }}" class="btn btn-primary"><i class="ti ti-plus me-1"></i>Nouveau</a>
+						</div>
+					</div>
+
+					<div class="table-responsive">
+						<table class="table table-custom table-centered table-hover w-100 mb-0">
+							<thead class="bg-light bg-opacity-25 thead-sm">
+								<tr class="text-uppercase fs-xxs">
+									<th>Matricule</th>
+									<th>Nom complet</th>
+									<th>Fonction</th>
+									<th>École</th>
+									<th>Téléphone</th>
+									<th>Compte</th>
+									<th>Statut</th>
+									<th class="text-center">Actions</th>
+								</tr>
+							</thead>
+							<tbody>
+								{% for p in personnels %}
+									<tr>
+										<td>{{ p.matricule }}</td>
+										<td>{{ p.nomComplet }}</td>
+										<td><span class="badge badge-soft-primary">{{ p.fonction.nom }}</span></td>
+										<td>{{ p.ecole ? p.ecole.nom : 'Toutes les écoles' }}</td>
+										<td>{{ p.telephone ?: '—' }}</td>
+										<td>
+											{% if p.user %}
+												<span class="badge {{ p.user.enabled ? 'badge-soft-success' : 'badge-soft-secondary' }}">{{ p.user.enabled ? 'Actif' : 'Fermé' }}</span>
+											{% else %}
+												<span class="badge badge-soft-warning">Aucun compte</span>
+											{% endif %}
+										</td>
+										<td>
+											<span class="badge {{ p.enabled ? 'badge-soft-success' : 'badge-soft-danger' }}">{{ p.enabled ? 'Actif' : 'Inactif' }}</span>
+										</td>
+										<td>
+											<div class="d-flex justify-content-center gap-1">
+												{% if is_granted('PERSONNEL_MODIFIER', p) %}
+													<a href="{{ path('app_personnel_edit', {id: p.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle" title="Modifier"><i class="ti ti-edit fs-lg"></i></a>
+												{% endif %}
+												{% if admin %}
+													{% if not p.user %}
+														<form method="post" action="{{ path('app_personnel_create_account', {id: p.id}) }}" onsubmit="return confirm('Créer le compte de connexion et envoyer les identifiants par e-mail ?');">
+															<input type="hidden" name="_token" value="{{ csrf_token('personnel_account_' ~ p.id) }}">
+															<button class="btn btn-default btn-icon btn-sm rounded-circle" title="Créer le compte"><i class="ti ti-key fs-lg"></i></button>
+														</form>
+													{% else %}
+														<form method="post" action="{{ path('app_personnel_toggle_account', {id: p.id}) }}" onsubmit="return confirm('{{ p.user.enabled ? 'Fermer' : 'Rouvrir' }} ce compte ?');">
+															<input type="hidden" name="_token" value="{{ csrf_token('personnel_toggle_' ~ p.id) }}">
+															<button class="btn btn-default btn-icon btn-sm rounded-circle" title="{{ p.user.enabled ? 'Fermer le compte' : 'Rouvrir le compte' }}"><i class="ti {{ p.user.enabled ? 'ti-lock' : 'ti-lock-open' }} fs-lg"></i></button>
+														</form>
+													{% endif %}
+												{% endif %}
+												{% if is_granted('PERSONNEL_SUPPRIMER', p) %}
+													<form method="post" action="{{ path('app_personnel_delete', {id: p.id}) }}" onsubmit="return confirm('Supprimer ce membre du personnel ? Son compte sera fermé.');">
+														<input type="hidden" name="_token" value="{{ csrf_token('personnel_delete_' ~ p.id) }}">
+														<button class="btn btn-default btn-icon btn-sm rounded-circle text-danger" title="Supprimer"><i class="ti ti-trash fs-lg"></i></button>
+													</form>
+												{% endif %}
+											</div>
+										</td>
+									</tr>
+								{% else %}
+									<tr><td colspan="8" class="text-center py-5 text-muted">Aucun membre du personnel trouvé.</td></tr>
+								{% endfor %}
+							</tbody>
+						</table>
+					</div>
+					<div class="card-footer border-0 d-flex justify-content-between">
+						<div data-table-pagination-info></div>
+						<div data-table-pagination></div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+{% endblock %}

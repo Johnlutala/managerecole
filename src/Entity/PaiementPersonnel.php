@@ -30,6 +30,10 @@ class PaiementPersonnel
     private ?User $personnel = null;
 
     #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Personnel $fiche = null;
+
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
     private ?User $agent = null;
 
@@ -97,6 +101,18 @@ class PaiementPersonnel
     public function setPersonnel(?User $personnel): static
     {
         $this->personnel = $personnel;
+
+        return $this;
+    }
+
+    public function getFiche(): ?Personnel
+    {
+        return $this->fiche;
+    }
+
+    public function setFiche(?Personnel $fiche): static
+    {
+        $this->fiche = $fiche;
 
         return $this;
     }
@@ -194,6 +210,10 @@ class PaiementPersonnel
     {
         if ($this->professeur) {
             return trim($this->professeur->getNom().' '.$this->professeur->getPostnom().' '.$this->professeur->getPrenom());
+        }
+
+        if ($this->fiche) {
+            return $this->fiche->getNomComplet();
         }
 
         if ($this->personnel) {
