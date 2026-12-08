@@ -35,6 +35,7 @@ class DecaissementService
         private readonly UserRepository $users,
         private readonly PersonnelRepository $fiches,
         private readonly RemunerationPersonnelRepository $remunerations,
+        private readonly ChangeService $change,
     ) {
     }
 
@@ -72,6 +73,7 @@ class DecaissementService
             ->setLibelle(mb_substr($libelle, 0, 150))
             ->setMontant(number_format($montant, 2, '.', ''))
             ->setDevise($devise)
+            ->setTauxChange($this->change->courant()?->getCdfParUsd())
             ->setBeneficiaire($beneficiaire ? mb_substr($beneficiaire, 0, 100) : null)
             ->setObservation($observation ?: null);
         if ($par) {
@@ -83,7 +85,7 @@ class DecaissementService
         return $depense;
     }
 
-    public function creerAvance(Ecole $ecole, string $cle, string $mois, float $montant, ?string $observation, ?User $par): Depense
+    public function creerAvance(Ecole $ecole, string $cle, string $mois, float $montant, ?string $observation, ?User $par, ?string $devise = null): Depense
     {
         $cible = $this->agent($cle, $ecole);
         if ($cible === null) {
@@ -99,16 +101,21 @@ class DecaissementService
             throw new \DomainException('Cet agent n’a pas de rémunération configurée : l’avance est impossible.');
         }
 
-        $devise = $config->getDevise();
+        $devise ??= $config->getDevise();
+        $taux = $this->change->courant()?->getCdfParUsd();
+        if ($taux === null) {
+            throw new \DomainException('Configurez d’abord le taux USD/CDF avant d’exécuter une avance.');
+        }
+        $montantSalaire = ChangeService::convertir($montant, $devise, $config->getDevise(), $taux);
         $salaire = (float) $config->getMontant();
         $dejaAvance = 0.0;
         foreach ($this->depenses->avancesNonRetenues($cible['professeur'], $cible['personnel'], $cible['fiche']) as $avance) {
             if ($avance->getMoisConcerne() === $mois) {
-                $dejaAvance += (float) $avance->getMontant();
+                $dejaAvance += ChangeService::convertir((float) $avance->getMontant(), $avance->getDevise(), $config->getDevise(), $avance->getTauxChange());
             }
         }
-        if ($dejaAvance + $montant > $salaire + 0.001) {
-            throw new \DomainException('L’avance ne peut pas dépasser le salaire de l’agent ('.number_format($salaire, 2, ',', ' ').' '.$devise.'). Déjà avancé pour ce mois : '.number_format($dejaAvance, 2, ',', ' ').' '.$devise.'.');
+        if ($dejaAvance + $montantSalaire > $salaire + 0.001) {
+            throw new \DomainException('L’avance ne peut pas dépasser le salaire de l’agent ('.number_format($salaire, 2, ',', ' ').' '.$config->getDevise().'). Déjà avancé pour ce mois : '.number_format($dejaAvance, 2, ',', ' ').' '.$config->getDevise().'.');
         }
 
         $solde = $this->solde($ecole, $devise);
@@ -128,6 +135,7 @@ class DecaissementService
             ->setLibelle('Avance sur salaire '.$mois)
             ->setMontant(number_format($montant, 2, '.', ''))
             ->setDevise($devise)
+            ->setTauxChange($taux)
             ->setBeneficiaire(mb_substr(trim($matricule.' · '.$nom, ' ·'), 0, 100))
             ->setObservation($observation ?: null);
         if ($par) {

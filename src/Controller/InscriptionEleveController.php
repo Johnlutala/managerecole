@@ -17,6 +17,7 @@ use App\Repository\InscriptionEleveRepository;
 use App\Repository\ParentsRepository;
 use App\Repository\FraisScolaireRepository;
 use App\Repository\PaiementRepository;
+use App\Service\ChangeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -43,6 +44,7 @@ final class InscriptionEleveController extends AbstractController
         ParentsRepository $parents,
         FraisScolaireRepository $frais,
         PaiementRepository $paiements,
+        ChangeService $change,
         EntityManagerInterface $entityManager
     ): Response {
         $inscription = new InscriptionEleve();
@@ -95,15 +97,20 @@ final class InscriptionEleveController extends AbstractController
         $resumePaiements = [];
         foreach ($inscriptions as $item) {
             $fee = $item->getEtablissement() ? $frais->inscriptionPour($item->getEtablissement()) : null;
-            $resumePaiements[$item->getId()] = $fee ? [
-                'paye' => (float) $paiements->totalInscription($item),
-                'requis' => (float) $fee->getMontant(),
-                'devise' => $fee->getDevise(),
-            ] : null;
+            try {
+                $resumePaiements[$item->getId()] = $fee ? [
+                    'paye' => (float) $paiements->totalInscription($item, $fee),
+                    'requis' => (float) $fee->getMontant(),
+                    'devise' => $fee->getDevise(),
+                ] : null;
+            } catch (\DomainException $e) {
+                $resumePaiements[$item->getId()] = ['erreur' => $e->getMessage()];
+            }
         }
         return $this->render('inscription_eleve/index.html.twig', [
             'inscription_eleves' => $inscriptions,
             'paiements' => $resumePaiements,
+            'taux_courant' => $change->courant(),
             'form' => $form->createView()
         ]);
     }
@@ -258,7 +265,13 @@ final class InscriptionEleveController extends AbstractController
 
         $ecole = $inscription->getEtablissement();
         $fraisInscription = $ecole ? $frais->inscriptionPour($ecole) : null;
-        $montantPaye = $paiements->totalInscription($inscription);
+        try {
+            $montantPaye = $fraisInscription ? $paiements->totalInscription($inscription, $fraisInscription) : '0';
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', 'Validation impossible : '.$e->getMessage());
+
+            return $this->redirectToRoute('app_inscription_eleve_index');
+        }
         if (!$fraisInscription || (float) $montantPaye < (float) $fraisInscription->getMontant()) {
             $this->addFlash('danger', 'Validation impossible : les frais d’inscription ne sont pas entièrement payés.');
             return $this->redirectToRoute('app_inscription_eleve_index');

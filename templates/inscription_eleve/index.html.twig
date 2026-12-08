@@ -11,7 +11,7 @@
           </div>
         </div>
         {% for type, messages in app.flashes %}{% for message in messages %}
-            <div class="alert alert-{{ type == 'success' ? 'success' : 'info' }}">{{ message }}
+            <div class="alert alert-{{ type in ['success', 'danger', 'warning', 'info'] ? type : 'info' }}">{{ message }}
 
             </div>{% endfor %}{% endfor %}
         <div data-table data-table-rows-per-page="8" class="card">
@@ -34,7 +34,6 @@
                   <th>Type</th>
                   <th>Frais inscription</th>
                   <th>Statut</th>
-                  <th>Etat</th>
                   <th class="text-center">Actions</th>
                 </tr>
               </thead>
@@ -56,15 +55,14 @@
                         {{ item.typeInscription ?: '—' }}
                       </span>
                     </td>
-                    <td><span class="badge badge-soft-info">
-                        {{ item.typeInscription ?: '—' }}</span>
-                    </td>
                     <td>
                       {% set paiement = paiements[item.id]|default(null) %}
-                      {% if paiement and paiement.requis > 0 and paiement.paye >= paiement.requis %}
+                      {% if paiement and paiement.erreur is defined %}
+                        <span class="badge badge-soft-danger" title="{{ paiement.erreur }}">Conversion impossible</span>
+                      {% elseif paiement and paiement.paye >= paiement.requis %}
                         <span class="badge badge-soft-success">{{ paiement.paye|number_format(2, ',', ' ') }} / {{ paiement.requis|number_format(2, ',', ' ') }} {{ paiement.devise }}</span>
                       {% else %}
-                        <span class="badge badge-soft-warning">{{ paiement ? paiement.paye|number_format(2, ',', ' ') : '0,00' }} / {{ paiement ? paiement.requis|number_format(2, ',', ' ') : '—' }} {{ paiement ? paiement.devise : '' }}</span>
+                        <span class="badge badge-soft-warning">{{ paiement ? paiement.paye|round(2, 'floor')|number_format(2, ',', ' ') : '0,00' }} / {{ paiement ? paiement.requis|number_format(2, ',', ' ') : '—' }} {{ paiement ? paiement.devise : '' }}</span>
                       {% endif %}
                     </td>
                     <td><span class="badge badge-soft-{{ item.statut == 'validee' ? 'success' : 'warning' }}">
@@ -77,7 +75,7 @@
                           <i class="ti ti-eye fs-lg"></i></a>
                         <a href="{{ path('app_inscription_eleve_edit', {id: item.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle">
                           <i class="ti ti-edit fs-lg"></i></a>
-                        <a href="{{ path('app_finance_payer_inscription', {id: item.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle" title="Payer"><i class="ti ti-cash fs-lg"></i></a>
+                        <button type="button" class="btn btn-default btn-icon btn-sm rounded-circle" title="Payer" aria-label="Payer les frais d'inscription de {{ item.nom }} {{ item.postnom }} {{ item.prenom }}" data-bs-toggle="modal" data-bs-target="#paiementModal{{ item.id }}"><i class="ti ti-cash fs-lg"></i></button>
                         {% if item.statut != 'validee' %}
                           <form
                             method="post"
@@ -99,7 +97,7 @@
                   </tr>
                 {% else %}
                   <tr>
-                    <td colspan="6" class="text-center py-5 text-muted">Aucune demande d'inscription.</td>
+                    <td colspan="9" class="text-center py-5 text-muted">Aucune demande d'inscription.</td>
                   </tr>
                 {% endfor %}
               </tbody>
@@ -114,6 +112,66 @@
     </div>
   </div>
 
+
+  {% for item in inscription_eleves %}
+    {% set paiement = paiements[item.id]|default(null) %}
+    <div class="modal fade" id="paiementModal{{ item.id }}" tabindex="-1" aria-labelledby="paiementModalLabel{{ item.id }}" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <div>
+              <h5 class="modal-title" id="paiementModalLabel{{ item.id }}">Paiement des frais d'inscription</h5>
+              {% if paiement and paiement.erreur is not defined %}
+                <small class="text-muted">Montant à payer : {{ paiement.requis|number_format(2, ',', ' ') }} {{ paiement.devise }}</small>
+              {% endif %}
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+          </div>
+          <div class="modal-body">
+            <p class="mb-1"><strong>Nom complet :</strong> {{ item.nom }} {{ item.postnom }} {{ item.prenom }}</p>
+            <p class="mb-1"><strong>École :</strong> {{ item.etablissement ? item.etablissement.nom : '—' }}</p>
+            <p class="mb-1"><strong>Classe :</strong> {{ item.classe ? item.classe.nom : '—' }}</p>
+            <p><strong>Option :</strong> {{ item.options ? item.options.nom : '—' }}</p>
+            {% if paiement and paiement.erreur is defined %}
+              <div class="alert alert-danger">{{ paiement.erreur }}</div>
+            {% elseif paiement %}
+              <p class="text-muted">Déjà payé : {{ (paiement.paye < paiement.requis ? paiement.paye|round(2, 'floor') : paiement.paye)|number_format(2, ',', ' ') }} {{ paiement.devise }} · Reste : {{ max(0, paiement.requis - paiement.paye)|round(2, 'ceil')|number_format(2, ',', ' ') }} {{ paiement.devise }}</p>
+              <p class="small text-muted">{{ taux_courant ? 'Taux actuel : 1 USD = ' ~ taux_courant.cdfParUsd ~ ' CDF.' : 'Configurez un taux du jour avant de payer.' }}</p>
+              <form method="post" action="{{ path('app_finance_payer_inscription', {id: item.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('payer_inscription_' ~ item.id) }}">
+                <input type="hidden" name="retour" value="inscription">
+                <div class="mb-3">
+                  <label class="form-label" for="montantPaiement{{ item.id }}">Montant payé</label>
+                  <input id="montantPaiement{{ item.id }}" class="form-control" name="montant" type="number" step="0.01" min="0.01" max="9999999999.99" required>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label" for="devisePaiement{{ item.id }}">Devise du paiement</label>
+                  <select id="devisePaiement{{ item.id }}" name="devise" class="form-select" required>
+                    <option value="USD" {{ paiement.devise == 'USD' ? 'selected' : '' }}>USD</option>
+                    <option value="CDF" {{ paiement.devise == 'CDF' ? 'selected' : '' }}>CDF</option>
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label" for="modePaiement{{ item.id }}">Mode de paiement</label>
+                  <select id="modePaiement{{ item.id }}" name="mode" class="form-select">
+                    <option value="especes">Espèces</option>
+                    <option value="mobile_money">Mobile money</option>
+                    <option value="banque">Banque</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </form>
+            {% else %}
+              <div class="alert alert-warning">Les frais d'inscription ne sont pas configurés pour cette école.</div>
+              {% if item.etablissement %}
+                <a class="btn btn-primary" href="{{ path('app_finance_index', {ecole: item.etablissement.id, vue: 'configuration'}) }}">Configurer les frais</a>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
 
   <div class="modal fade" id="inscriptionModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">

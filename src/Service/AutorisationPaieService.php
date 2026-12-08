@@ -77,6 +77,9 @@ class AutorisationPaieService
             if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $mois) !== 1) {
                 throw new \DomainException('Indiquez le mois concerné.');
             }
+            if (isset($donnees['devise']) && !in_array($donnees['devise'], ['USD', 'CDF'], true)) {
+                throw new \DomainException('Choisissez USD ou CDF pour l’avance.');
+            }
             $autorisation->setMois($mois)->setPayload([
                 'personnel' => (string) $donnees['personnel'],
                 'agent' => $agent['matricule'].' · '.$agent['nom'],
@@ -96,7 +99,7 @@ class AutorisationPaieService
             throw new \DomainException('Type d’autorisation inconnu.');
         }
 
-        $autorisation->setMontant(number_format($montant, 2, '.', ''))->setDevise($type === AutorisationPaie::TYPE_AVANCE ? null : (string) ($donnees['devise'] ?? 'USD'));
+        $autorisation->setMontant(number_format($montant, 2, '.', ''))->setDevise($type === AutorisationPaie::TYPE_AVANCE ? ($donnees['devise'] ?? null) : (string) ($donnees['devise'] ?? 'USD'));
         $this->em->persist($autorisation);
         $this->em->flush();
 
@@ -136,7 +139,7 @@ class AutorisationPaieService
         if ($valider && $autorisation->getType() !== AutorisationPaie::TYPE_SALAIRE && $ecole) {
             $p = $autorisation->getPayload();
             $depense = $autorisation->getType() === AutorisationPaie::TYPE_AVANCE
-                ? $this->decaissements->creerAvance($ecole, (string) $p['personnel'], (string) $autorisation->getMois(), (float) $autorisation->getMontant(), (string) ($p['observation'] ?? ''), $validateur)
+                ? $this->decaissements->creerAvance($ecole, (string) $p['personnel'], (string) $autorisation->getMois(), (float) $autorisation->getMontant(), (string) ($p['observation'] ?? ''), $validateur, $autorisation->getDevise())
                 : $this->decaissements->creerDepense($ecole, (string) $p['libelle'], (float) $autorisation->getMontant(), (string) $autorisation->getDevise(), (string) ($p['beneficiaire'] ?? ''), (string) ($p['observation'] ?? ''), $validateur);
             $autorisation->setDepense($depense)->setStatut(AutorisationPaie::STATUT_EXECUTEE);
         } else {

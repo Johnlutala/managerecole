@@ -1,7 +1,25 @@
 <?php
 namespace App\Repository;
 use App\Entity\InscriptionEleve; use App\Entity\Paiement; use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository; use Doctrine\Persistence\ManagerRegistry;
-class PaiementRepository extends ServiceEntityRepository { public function __construct(ManagerRegistry $r){parent::__construct($r,Paiement::class);} public function totalInscription(InscriptionEleve $i):string{return (string)$this->createQueryBuilder('p')->select('COALESCE(SUM(p.montant),0)')->andWhere('p.inscription=:i')->andWhere('p.statut=:s')->setParameter('i',$i)->setParameter('s','valide')->getQuery()->getSingleScalarResult();}
+use App\Service\ChangeService;
+class PaiementRepository extends ServiceEntityRepository { public function __construct(ManagerRegistry $r){parent::__construct($r,Paiement::class);}
+
+    public function totalInscription(InscriptionEleve $inscription, \App\Entity\FraisScolaire $frais): string
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.montant, p.devise, p.tauxChange')
+            ->join('p.frais', 'f')
+            ->andWhere('p.inscription = :inscription')
+            ->andWhere('p.statut = :statut')
+            ->andWhere('f.categorie = :categorie')
+            ->setParameter('inscription', $inscription)
+            ->setParameter('statut', 'valide')
+            ->setParameter('categorie', 'inscription')
+            ->getQuery()
+            ->getArrayResult();
+
+        return $this->totalConverti($rows, $frais->getDevise());
+    }
 
     public function totalPourCible(\App\Entity\FraisScolaire $frais, ?InscriptionEleve $inscription, ?\App\Entity\Eleve $eleve): string
     {
@@ -10,7 +28,7 @@ class PaiementRepository extends ServiceEntityRepository { public function __con
         }
 
         $qb = $this->createQueryBuilder('p')
-            ->select('COALESCE(SUM(p.montant),0)')
+            ->select('p.montant, p.devise, p.tauxChange')
             ->andWhere('p.frais = :frais')
             ->andWhere('p.statut = :statut')
             ->setParameter('frais', $frais)
@@ -26,21 +44,12 @@ class PaiementRepository extends ServiceEntityRepository { public function __con
             $qb->andWhere('p.eleve = :eleve')->setParameter('eleve', $eleve);
         }
 
-        return (string) $qb->getQuery()->getSingleScalarResult();
+        return $this->totalConverti($qb->getQuery()->getArrayResult(), $frais->getDevise());
     }
 
     public function totalPour(InscriptionEleve $inscription, \App\Entity\FraisScolaire $frais): string
     {
-        return (string) $this->createQueryBuilder('p')
-            ->select('COALESCE(SUM(p.montant),0)')
-            ->andWhere('p.inscription = :inscription')
-            ->andWhere('p.frais = :frais')
-            ->andWhere('p.statut = :statut')
-            ->setParameter('inscription', $inscription)
-            ->setParameter('frais', $frais)
-            ->setParameter('statut', 'valide')
-            ->getQuery()
-            ->getSingleScalarResult();
+        return $this->totalPourCible($frais, $inscription, null);
     }
 
     /**
@@ -49,12 +58,11 @@ class PaiementRepository extends ServiceEntityRepository { public function __con
     public function totauxParInscriptionEtFrais(\App\Entity\Ecole $ecole): array
     {
         $rows = $this->createQueryBuilder('p')
-            ->select('IDENTITY(p.inscription) AS inscription, IDENTITY(p.frais) AS frais, SUM(p.montant) AS total')
+            ->select('IDENTITY(p.inscription) AS inscription, IDENTITY(p.frais) AS frais, p.montant, p.devise, p.tauxChange, f.devise AS deviseFrais')
+            ->join('p.frais', 'f')
             ->andWhere('p.ecole = :ecole')
             ->andWhere('p.statut = :statut')
             ->andWhere('p.inscription IS NOT NULL')
-            ->groupBy('p.inscription')
-            ->addGroupBy('p.frais')
             ->setParameter('ecole', $ecole)
             ->setParameter('statut', 'valide')
             ->getQuery()
@@ -62,9 +70,22 @@ class PaiementRepository extends ServiceEntityRepository { public function __con
 
         $totaux = [];
         foreach ($rows as $row) {
-            $totaux[(int) $row['inscription']][(int) $row['frais']] = (float) $row['total'];
+            $inscription = (int) $row['inscription'];
+            $frais = (int) $row['frais'];
+            $totaux[$inscription][$frais] = ($totaux[$inscription][$frais] ?? 0)
+                + ChangeService::convertir((float) $row['montant'], $row['devise'], $row['deviseFrais'], $row['tauxChange'], false);
         }
 
         return $totaux;
+    }
+
+    private function totalConverti(array $rows, string $devise): string
+    {
+        $total = 0.0;
+        foreach ($rows as $row) {
+            $total += ChangeService::convertir((float) $row['montant'], $row['devise'], $devise, $row['tauxChange'], false);
+        }
+
+        return number_format($total, 14, '.', '');
     }
 }

@@ -14,7 +14,9 @@ use App\Entity\PaiementPersonnel;
 use App\Entity\Personnel;
 use App\Entity\Professeur;
 use App\Entity\RemunerationPersonnel;
+use App\Entity\TauxChange;
 use App\Entity\User;
+use App\Service\ChangeService;
 use App\Repository\DepenseRepository;
 use App\Repository\EcoleRepository;
 use App\Repository\EleveRepository;
@@ -36,8 +38,11 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/finance', name: 'app_finance_')]
 final class FinanceController extends AbstractController
 {
-    private const VUES = ['historique', 'decaissement', 'configuration', 'agent'];
-    public function __construct(private readonly AutorisationPaieService $autorisations)
+    private const VUES = ['historique', 'decaissement', 'configuration', 'agent', 'taux'];
+    public function __construct(
+        private readonly AutorisationPaieService $autorisations,
+        private readonly ChangeService $change,
+    )
     {
     }
 
@@ -68,6 +73,7 @@ final class FinanceController extends AbstractController
 
             $vue = match ($action) {
                 'frais', 'remuneration' => 'configuration',
+                'taux' => 'taux',
                 'depense', 'avance' => 'decaissement',
                 'paiement_eleve' => 'historique',
                 'paiement_agent' => 'agent',
@@ -85,10 +91,11 @@ final class FinanceController extends AbstractController
                 'remuneration' => $this->configurerRemuneration($request, $school, $professeurs, $users, $remunerations, $em),
                 'paiement_eleve' => $this->encaisserEleve($request, $school, $frais, $paiements, $inscriptions, $eleves, $em),
                 'paiement_agent' => $this->payerAgents($request, $school, $professeurs, $users, $remunerations, $depenses, $em),
+                'taux' => $this->configurerTaux($request, $em),
                 default => false,
             };
 
-            if (!in_array($action, ['frais', 'depense', 'avance', 'remuneration', 'paiement_eleve', 'paiement_agent'], true)) {
+            if (!in_array($action, ['frais', 'depense', 'avance', 'remuneration', 'paiement_eleve', 'paiement_agent', 'taux'], true)) {
                 $this->addFlash('danger', 'Action inconnue.');
             } elseif ($ok) {
                 $this->addFlash('success', match ($action) {
@@ -97,6 +104,7 @@ final class FinanceController extends AbstractController
                     'depense' => 'Décaissement enregistré. Le solde de la caisse a été diminué.',
                     'avance' => 'Avance sur salaire enregistrée. Elle sera déduite du prochain salaire de l’agent.',
                     'paiement_eleve' => 'Encaissement enregistré. Le solde de la caisse a été augmenté.',
+                    'taux' => 'Taux de change enregistré pour tout le système.',
                     default => 'Paiement du personnel enregistré. Le solde de la caisse a été diminué.',
                 });
             }
@@ -144,7 +152,30 @@ final class FinanceController extends AbstractController
             'totaux' => $totaux,
             'mouvements' => $this->mouvements($encaissements, $decaissements, $salaires),
             'catalogue_frais' => $catalogue,
+            'taux_courant' => $this->change->courant(),
+            'taux_historique' => $vue === 'taux' ? $em->getRepository(TauxChange::class)->findBy([], ['id' => 'DESC']) : [],
         ]);
+    }
+
+    private function configurerTaux(Request $request, EntityManagerInterface $em): bool
+    {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+        $user = $this->getUser();
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+        $taux = trim($request->request->getString('taux'));
+        if (!preg_match('/^\d{1,12}(?:\.\d{1,4})?$/D', $taux) || (float) $taux <= 0) {
+            $this->addFlash('danger', 'Indiquez un taux positif en CDF pour 1 USD (quatre décimales au maximum).');
+
+            return false;
+        }
+        $parties = explode('.', $taux, 2);
+        $normalise = (ltrim($parties[0], '0') ?: '0').'.'.str_pad($parties[1] ?? '', 4, '0');
+        $em->persist(new TauxChange($normalise, $user));
+        $em->flush();
+
+        return true;
     }
 
     #[Route('/recherche/eleves', name: 'recherche_eleves', methods: ['GET'])]
@@ -197,7 +228,13 @@ final class FinanceController extends AbstractController
 
             return $this->redirectToRoute('app_finance_index', ['ecole' => $school->getId(), 'vue' => 'configuration']);
         }
-        $paid = (float) $paiements->totalInscription($inscription);
+        try {
+            $paid = (float) $paiements->totalInscription($inscription, $fee);
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
+
+            return $this->redirectToRoute('app_inscription_eleve_index');
+        }
         if ($r->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('payer_inscription_'.$inscription->getId(), (string) $r->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
@@ -206,25 +243,41 @@ final class FinanceController extends AbstractController
             if (!$agent instanceof User) {
                 throw $this->createAccessDeniedException();
             }
-            $amount = (float) $r->request->get('montant');
-            if ($amount <= 0 || $paid + $amount > (float) $fee->getMontant()) {
-                $this->addFlash('danger', 'Montant invalide ou supérieur au solde attendu.');
+            $amount = trim($r->request->getString('montant'));
+            $mode = $r->request->getString('mode', 'especes');
+            $devise = $r->request->getString('devise');
+            $taux = $this->change->courant()?->getCdfParUsd();
+            if (!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $amount) || (float) $amount <= 0) {
+                $this->addFlash('danger', 'Veuillez saisir un montant positif avec au maximum deux décimales.');
+            } elseif (!in_array($mode, ['especes', 'mobile_money', 'banque'], true)) {
+                $this->addFlash('danger', 'Veuillez choisir un mode de paiement valide.');
+            } elseif (!in_array($devise, ['USD', 'CDF'], true)) {
+                $this->addFlash('danger', 'Veuillez choisir la devise du paiement.');
+            } elseif ($taux === null) {
+                $this->addFlash('danger', 'Configurez d’abord le taux USD/CDF avant d’enregistrer un paiement.');
             } else {
                 $p = (new Paiement())
                     ->setEcole($school)
                     ->setFrais($fee)
                     ->setInscription($inscription)
                     ->setAgent($agent)
-                    ->setMontant(number_format($amount, 2, '.', ''))
-                    ->setDevise($fee->getDevise())
-                    ->setModePaiement($r->request->getString('mode', 'especes'))
+                    ->setMontant(number_format((float) $amount, 2, '.', ''))
+                    ->setDevise($devise)
+                    ->setTauxChange($taux)
+                    ->setModePaiement($mode)
                     ->setObservation($r->request->getString('observation'));
                 $p->setCreatedBy($agent);
                 $em->persist($p);
                 $em->flush();
                 $this->addFlash('success', 'Encaissement enregistré : '.$p->getReference());
 
-                return $this->redirectToRoute('app_finance_index', ['ecole' => $school->getId(), 'vue' => 'eleve']);
+                return $r->request->getString('retour') === 'inscription'
+                    ? $this->redirectToRoute('app_inscription_eleve_index')
+                    : $this->redirectToRoute('app_finance_index', ['ecole' => $school->getId(), 'vue' => 'eleve']);
+            }
+
+            if ($r->request->getString('retour') === 'inscription') {
+                return $this->redirectToRoute('app_inscription_eleve_index');
             }
         }
 
@@ -232,7 +285,8 @@ final class FinanceController extends AbstractController
             'inscription' => $inscription,
             'frais' => $fee,
             'deja_paye' => $paid,
-            'reste' => (float) $fee->getMontant() - $paid,
+            'reste' => max(0, (float) $fee->getMontant() - $paid),
+            'taux_courant' => $this->change->courant(),
         ]);
     }
 
@@ -325,6 +379,7 @@ final class FinanceController extends AbstractController
             'personnel' => $request->request->getString('personnel'),
             'mois' => $request->request->getString('mois'),
             'montant' => $request->request->get('montant'),
+            'devise' => $request->request->getString('devise'),
             'observation' => $request->request->getString('observation'),
         ]);
     }
@@ -477,7 +532,10 @@ final class FinanceController extends AbstractController
 
         $trouve = $this->resoudreEleve($request->request->getString('cible'), $filtre, $eleves, $inscriptions);
         $fee = $fraisRepo->find($request->request->getInt('frais'));
-        $montant = (float) $request->request->get('montant');
+        $montantSaisi = trim($request->request->getString('montant'));
+        $montant = (float) $montantSaisi;
+        $devise = $request->request->getString('devise');
+        $taux = $this->change->courant()?->getCdfParUsd();
         $mode = $request->request->getString('mode', 'especes');
         if ($trouve === null || !$fee || $fee->isDeleted() || $fee->getEcole()?->getId() !== $trouve['ecole']->getId()) {
             $this->addFlash('danger', 'Choisissez un élève trouvé dans la base et un frais configuré pour son école.');
@@ -488,8 +546,25 @@ final class FinanceController extends AbstractController
             $mode = 'especes';
         }
 
-        $deja = (float) $paiements->totalPourCible($fee, $trouve['inscription'], $trouve['eleve']);
-        if ($montant <= 0 || $deja + $montant > (float) $fee->getMontant() + 0.001) {
+        if (!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $montantSaisi) || $montant <= 0 || !in_array($devise, ['USD', 'CDF'], true)) {
+            $this->addFlash('danger', 'Indiquez un montant positif valide et choisissez USD ou CDF.');
+
+            return false;
+        }
+        if ($taux === null) {
+            $this->addFlash('danger', 'Configurez d’abord le taux USD/CDF avant d’enregistrer un paiement.');
+
+            return false;
+        }
+        try {
+            $deja = (float) $paiements->totalPourCible($fee, $trouve['inscription'], $trouve['eleve']);
+            $equivalent = ChangeService::convertir($montant, $devise, $fee->getDevise(), $taux, false);
+        } catch (\DomainException $e) {
+            $this->addFlash('danger', $e->getMessage());
+
+            return false;
+        }
+        if ($fee->getCategorie() !== 'inscription' && $deja + $equivalent > (float) $fee->getMontant() + 0.001) {
             $this->addFlash('danger', 'Le montant doit rester dans la limite du frais configuré. Reste à payer : '.number_format(max(0, (float) $fee->getMontant() - $deja), 2, ',', ' ').' '.$fee->getDevise().'.');
 
             return false;
@@ -502,7 +577,8 @@ final class FinanceController extends AbstractController
             ->setEleve($trouve['eleve'])
             ->setAgent($agent)
             ->setMontant(number_format($montant, 2, '.', ''))
-            ->setDevise($fee->getDevise())
+            ->setDevise($devise)
+            ->setTauxChange($taux)
             ->setModePaiement($mode)
             ->setObservation($request->request->getString('observation') ?: null);
         $paiement->setCreatedBy($agent);
@@ -538,7 +614,20 @@ final class FinanceController extends AbstractController
             $mode = 'especes';
         }
 
+        $devise = $request->request->getString('devise');
+        if (!in_array($devise, ['USD', 'CDF'], true)) {
+            $this->addFlash('danger', 'Choisissez USD ou CDF pour la paie.');
+
+            return false;
+        }
+        $taux = $this->change->courant()?->getCdfParUsd();
+        if ($taux === null) {
+            $this->addFlash('danger', 'Configurez d’abord le taux USD/CDF avant de payer le personnel.');
+
+            return false;
+        }
         $payes = 0;
+        $erreursChange = false;
         $ignores = [];
         $nonAutorises = [];
         $moisPaie = $request->request->getString('mois_paie');
@@ -556,20 +645,36 @@ final class FinanceController extends AbstractController
                 $ignores[] = $cle;
                 continue;
             }
+            $net = (float) $config->getMontant();
+            $retenues = 0.0;
+            $avancesRetenues = [];
+            try {
+                foreach ($depenses->avancesNonRetenues($cible['professeur'], $cible['personnel'], $cible['fiche']) as $avance) {
+                    if ($avance->getMoisConcerne() > $moisPaie) {
+                        continue;
+                    }
+                    $montantAvance = ChangeService::convertir((float) $avance->getMontant(), $avance->getDevise(), $config->getDevise(), $avance->getTauxChange());
+                    if ($montantAvance > $net + 0.001) {
+                        continue;
+                    }
+                    $net -= $montantAvance;
+                    $retenues += $montantAvance;
+                    $avancesRetenues[] = $avance;
+                }
+                $montantPaye = ChangeService::convertir(max(0, $net), $config->getDevise(), $devise, $taux);
+                if ($montantPaye > 9999999999.99) {
+                    throw new \DomainException('Le montant converti dépasse la limite autorisée.');
+                }
+            } catch (\DomainException $e) {
+                $this->addFlash('danger', $cle.' : '.$e->getMessage());
+                $erreursChange = true;
+                continue;
+            }
             if (!$this->autoriserPaie($school, $moisPaie, $agent)) {
                 $nonAutorises[$school->getNom()] = true;
                 continue;
             }
-
-            $net = (float) $config->getMontant();
-            $retenues = 0.0;
-            foreach ($depenses->avancesNonRetenues($cible['professeur'], $cible['personnel'], $cible['fiche']) as $avance) {
-                $montantAvance = (float) $avance->getMontant();
-                if ($avance->getDevise() !== $config->getDevise() || $avance->getMoisConcerne() > date('Y-m') || $montantAvance > $net + 0.001) {
-                    continue;
-                }
-                $net -= $montantAvance;
-                $retenues += $montantAvance;
+            foreach ($avancesRetenues as $avance) {
                 $avance->setRetenue(true);
             }
 
@@ -580,8 +685,9 @@ final class FinanceController extends AbstractController
                 ->setFiche($cible['fiche'])
                 ->setAgent($agent)
                 ->setLibelle($retenues > 0 ? mb_substr($config->getLibelle(), 0, 100).' (avance déduite : '.number_format($retenues, 2, ',', ' ').')' : $config->getLibelle())
-                ->setMontant(number_format(max(0, $net), 2, '.', ''))
-                ->setDevise($config->getDevise())
+                ->setMontant(number_format($montantPaye, 2, '.', ''))
+                ->setDevise($devise)
+                ->setTauxChange($taux)
                 ->setModePaiement($mode)
                 ->setObservation($request->request->getString('observation') ?: null);
             $paiement->setCreatedBy($agent);
@@ -590,6 +696,9 @@ final class FinanceController extends AbstractController
         }
 
         if ($payes === 0) {
+            if ($erreursChange) {
+                return false;
+            }
             if ($nonAutorises !== []) {
                 $this->addFlash('danger', 'Paie de '.$moisPaie.' non autorisée pour : '.implode(', ', array_keys($nonAutorises)).'. Demandez l’autorisation à l’administrateur ou au promoteur (Finance > Autorisations).');
 

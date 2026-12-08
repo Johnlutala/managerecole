@@ -12,6 +12,7 @@ class Depense {
  #[ORM\Column(length:150)] private string $libelle='';
  #[ORM\Column(type:'decimal',precision:12,scale:2)] private string $montant='0.00';
  #[ORM\Column(length:3)] private string $devise='USD';
+ #[ORM\Column(type:'decimal',precision:16,scale:4,nullable:true)] private ?string $tauxChange=null;
  #[ORM\Column(type:'datetime_immutable')] private ?\DateTimeImmutable $depenseLe=null;
  #[ORM\Column(length:100,nullable:true)] private ?string $beneficiaire=null;
  #[ORM\Column(type:'text',nullable:true)] private ?string $observation=null;
@@ -33,6 +34,7 @@ class Depense {
  public function getLibelle():string{return $this->libelle;} public function setLibelle(string $v):static{$this->libelle=$v;return $this;}
  public function getMontant():string{return $this->montant;} public function setMontant(string $v):static{$this->montant=$v;return $this;}
  public function getDevise():string{return $this->devise;} public function setDevise(string $v):static{$this->devise=$v;return $this;}
+ public function getTauxChange():?string{return $this->tauxChange;} public function setTauxChange(?string $v):static{$this->tauxChange=$v;return $this;}
  public function getDepenseLe():?\DateTimeImmutable{return $this->depenseLe;} public function getBeneficiaire():?string{return $this->beneficiaire;} public function setBeneficiaire(?string $v):static{$this->beneficiaire=$v;return $this;}
  public function getObservation():?string{return $this->observation;} public function setObservation(?string $v):static{$this->observation=$v;return $this;}
 }

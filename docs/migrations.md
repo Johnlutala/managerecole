@@ -35,3 +35,11 @@ php bin/console doctrine:migrations:migrate --no-interaction
 ```
 
 Ne jamais supprimer des migrations déjà déployées. Pour corriger un schéma, ajouter une nouvelle migration. La migration de base ne peut pas être annulée, afin d'empêcher un rollback accidentel de supprimer toutes les tables et données.
+
+## Taux USD/CDF et paiements
+
+La migration `Version20261208160000` ajoute l'historique global des taux et le taux appliqué aux opérations. Après la migration, un administrateur ou promoteur doit enregistrer le taux dans **Finance > Taux du jour** avant tout paiement élève, paiement du personnel ou avance. Le taux indique le nombre de CDF pour 1 USD.
+
+Les paiements et avances conservent le taux en vigueur lors de leur exécution : changer le taux ne modifie pas les paiements précédents. Une avance soumise à autorisation utilise le taux à sa validation. Les montants réellement encaissés ou décaissés restent dans la caisse de leur devise ; le solde d'un frais est calculé dans la devise du frais.
+
+Les opérations antérieures à cette migration n'ont pas de taux historique. Elles restent utilisables dans leur devise d'origine ; si une conversion devient nécessaire, elle est bloquée et signalée, car aucun taux passé ne peut être déduit de manière fiable.

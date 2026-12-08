@@ -46,6 +46,9 @@ class PaiementPersonnel
     #[ORM\Column(length: 3)]
     private string $devise = 'USD';
 
+    #[ORM\Column(type: 'decimal', precision: 16, scale: 4, nullable: true)]
+    private ?string $tauxChange = null;
+
     #[ORM\Column(length: 30)]
     private string $modePaiement = 'especes';
 
@@ -161,6 +164,18 @@ class PaiementPersonnel
     public function setDevise(string $devise): static
     {
         $this->devise = $devise;
+
+        return $this;
+    }
+
+    public function getTauxChange(): ?string
+    {
+        return $this->tauxChange;
+    }
+
+    public function setTauxChange(?string $tauxChange): static
+    {
+        $this->tauxChange = $tauxChange;
 
         return $this;
     }
