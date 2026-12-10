@@ -43,3 +43,7 @@ La migration `Version20261208160000` ajoute l'historique global des taux et le t
 Les paiements et avances conservent le taux en vigueur lors de leur exécution : changer le taux ne modifie pas les paiements précédents. Une avance soumise à autorisation utilise le taux à sa validation. Les montants réellement encaissés ou décaissés restent dans la caisse de leur devise ; le solde d'un frais est calculé dans la devise du frais.
 
 Les opérations antérieures à cette migration n'ont pas de taux historique. Elles restent utilisables dans leur devise d'origine ; si une conversion devient nécessaire, elle est bloquée et signalée, car aucun taux passé ne peut être déduit de manière fiable.
+
+## Historique des configurations financières
+
+La migration `Version20261210120000` ajoute le journal des modifications des frais et rémunérations. Elle doit être appliquée avant d'utiliser cette version de l'espace finance. Le journal enregistre les valeurs avant et après modification, l'auteur, la date et l'école ; les modifications antérieures ne peuvent pas être reconstituées.

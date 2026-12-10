@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Ecole;
 use App\Entity\FraisScolaire;
+use App\Entity\HistoriqueConfigurationFinance;
 use App\Entity\InscriptionEleve;
 use App\Entity\Paiement;
 use App\Entity\User;
@@ -30,6 +31,124 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 final class FinanceChangeTest extends WebTestCase
 {
     #[RunInSeparateProcess]
+    public function testEditingConfigurationsKeepsSchoolScopeAndSalaryHistory(): void
+    {
+        if (!extension_loaded('pdo_sqlite')) {
+            self::markTestSkipped('L’extension pdo_sqlite est nécessaire.');
+        }
+        putenv('DATABASE_URL=sqlite:///:memory:');
+        $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'sqlite:///:memory:';
+
+        try {
+            Deprecation::ignoreDeprecations('https://github.com/doctrine/orm/pull/11357');
+            $client = static::createClient();
+            $client->disableReboot();
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $classes = [
+                Ecole::class, User::class, FraisScolaire::class, InscriptionEleve::class,
+                Paiement::class, TauxChange::class, Depense::class, PaiementPersonnel::class,
+                RemunerationPersonnel::class, Eleve::class, Parents::class, Personnel::class,
+                Professeur::class, Classe::class, Option::class, Section::class, AnneeScolaire::class,
+                AutorisationPaie::class, HistoriqueConfigurationFinance::class,
+            ];
+            (new SchemaTool($em))->createSchema(array_map($em->getClassMetadata(...), $classes));
+            $school = (new Ecole())->setNom('École A')->setAdresse('Adresse');
+            $otherSchool = (new Ecole())->setNom('École B')->setAdresse('Adresse');
+            $admin = (new User())->setUsername('admin-config')->setEmail('admin-config@example.test')->setRoles(['ROLE_ADMIN']);
+            $employee = (new User())->setUsername('agent-config')->setEmail('agent-config@example.test')->setEcole($school);
+            $fee = (new FraisScolaire())->setEcole($school)->setCategorie('scolaire')->setLibelle('Scolarité')->setMontant('30.00')->setDevise('USD');
+            $otherFee = (new FraisScolaire())->setEcole($otherSchool)->setCategorie('autre')->setLibelle('Autre école')->setMontant('20.00');
+            $salary = (new RemunerationPersonnel())->setEcole($school)->setPersonnel($employee)->setLibelle('Salaire')->setMontant('10.00')->setDevise('USD');
+            foreach ([$school, $otherSchool, $admin, $employee, $fee, $otherFee, $salary] as $entity) {
+                $em->persist($entity);
+            }
+            $em->flush();
+            $client->loginUser($admin);
+            $url = '/finance?vue=configuration&ecole='.$school->getId();
+
+            $crawler = $client->request('GET', $url);
+            self::assertResponseIsSuccessful();
+            self::assertStringContainsString('Scolarité', $crawler->text());
+            self::assertStringContainsString('Index des frais', $crawler->text());
+            self::assertStringNotContainsString('Index des rémunérations', $crawler->text());
+            $crawler = $client->request('GET', $url.'&modifier='.$fee->getId());
+            $form = $crawler->filter('form')->reduce(static fn ($node) => $node->filter('input[name="action"][value="frais"]')->count() > 0)->form();
+            $client->submit($form, ['libelle' => 'Frais modifié', 'montant' => '45.00']);
+            self::assertResponseRedirects();
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $fee = $em->find(FraisScolaire::class, $fee->getId());
+            $school = $em->find(Ecole::class, $school->getId());
+            $admin = $em->find(User::class, $admin->getId());
+            self::assertSame('Frais modifié', $fee->getLibelle());
+            self::assertSame('45.00', $fee->getMontant());
+            $crawler = $client->request('GET', $url.'&liste=historique');
+            self::assertStringContainsString('Scolarité', $crawler->text());
+            self::assertStringContainsString('Frais modifié', $crawler->text());
+            self::assertStringContainsString('30.00 USD', $crawler->text());
+            self::assertStringContainsString('45.00 USD', $crawler->text());
+            self::assertStringContainsString('admin-config', $crawler->text());
+            self::assertMatchesRegularExpression('/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}/', $crawler->text());
+
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $school = $em->find(Ecole::class, $school->getId());
+            $fee = $em->find(FraisScolaire::class, $fee->getId());
+            $admin = $em->find(User::class, $admin->getId());
+            $payment = (new Paiement())->setEcole($school)->setFrais($fee)->setAgent($admin)->setMontant('10.00');
+            $em->persist($payment);
+            $em->flush();
+            $crawler = $client->request('GET', $url.'&modifier='.$fee->getId());
+            $form = $crawler->filter('form')->reduce(static fn ($node) => $node->filter('input[name="action"][value="frais"]')->count() > 0)->form();
+            $client->submit($form, ['devise' => 'CDF']);
+            $crawler = $client->followRedirect();
+            self::assertStringContainsString('La catégorie et la devise ne peuvent pas être modifiées', $crawler->text());
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $fee = $em->find(FraisScolaire::class, $fee->getId());
+            self::assertSame('USD', $fee->getDevise());
+            self::assertCount(1, $em->getRepository(HistoriqueConfigurationFinance::class)->findBy(['type' => 'frais']));
+
+            $crawler = $client->request('GET', $url.'&section=personnel&modifier='.$salary->getId());
+            self::assertResponseIsSuccessful();
+            self::assertStringContainsString('Index des rémunérations', $crawler->text());
+            self::assertStringNotContainsString('Index des frais', $crawler->text());
+            $form = $crawler->filter('form')->reduce(static fn ($node) => $node->filter('input[name="action"][value="remuneration"]')->count() > 0)->form();
+            $client->submit($form, ['libelle' => 'Salaire révisé', 'montant' => '15.00']);
+            self::assertResponseRedirects();
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $employee = $em->find(User::class, $employee->getId());
+            $versions = $em->getRepository(RemunerationPersonnel::class)->findBy(['personnel' => $employee], ['id' => 'ASC']);
+            self::assertCount(2, $versions);
+            self::assertFalse($versions[0]->isEnabled());
+            self::assertTrue($versions[1]->isEnabled());
+            self::assertEquals(10, (float) $versions[0]->getMontant());
+            self::assertEquals(15, (float) $versions[1]->getMontant());
+            $crawler = $client->request('GET', $url.'&section=personnel&liste=historique');
+            self::assertStringContainsString('Salaire révisé', $crawler->text());
+            self::assertStringContainsString('10.00 USD', $crawler->text());
+            self::assertStringContainsString('15.00 USD', $crawler->text());
+            self::assertStringNotContainsString('Frais modifié', $crawler->text());
+            $crawler = $client->request('GET', $url.'&section=personnel');
+            self::assertCount(1, $crawler->filter('a')->reduce(static fn ($node) => $node->text() === 'Modifier'));
+            $client->request('GET', $url.'&section=personnel&modifier='.$salary->getId());
+            self::assertResponseStatusCodeSame(404);
+
+            $crawler = $client->request('GET', '/finance?vue=configuration&ecole='.$otherSchool->getId().'&modifier='.$otherFee->getId());
+            $form = $crawler->filter('form')->reduce(static fn ($node) => $node->filter('input[name="action"][value="frais"]')->count() > 0)->form();
+            $client->submit($form, ['libelle' => 'Modification école B']);
+            self::assertResponseRedirects();
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $employee = $em->find(User::class, $employee->getId());
+            $client->loginUser($employee);
+            $crawler = $client->request('GET', '/finance?vue=configuration&liste=historique');
+            self::assertStringContainsString('Frais modifié', $crawler->text());
+            self::assertStringNotContainsString('Modification école B', $crawler->text());
+            $client->request('GET', '/finance?vue=configuration&modifier='.$otherFee->getId());
+            self::assertResponseStatusCodeSame(404);
+        } finally {
+            static::ensureKernelShutdown();
+        }
+    }
+
+    #[RunInSeparateProcess]
     public function testMixedCurrencyPaymentsAndValidationThreshold(): void
     {
         if (!extension_loaded('pdo_sqlite')) {
@@ -53,7 +172,7 @@ final class FinanceChangeTest extends WebTestCase
                 Paiement::class, TauxChange::class, Depense::class, PaiementPersonnel::class,
                 RemunerationPersonnel::class, Eleve::class, Parents::class, Personnel::class,
                 Professeur::class, Classe::class, Option::class, Section::class, AnneeScolaire::class,
-                AutorisationPaie::class,
+                AutorisationPaie::class, HistoriqueConfigurationFinance::class,
             ];
             (new SchemaTool($em))->createSchema(array_map($em->getClassMetadata(...), $classes));
 

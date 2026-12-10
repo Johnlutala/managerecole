@@ -8,6 +8,7 @@ use App\Service\AutorisationPaieService;
 use App\Entity\Ecole;
 use App\Entity\Eleve;
 use App\Entity\FraisScolaire;
+use App\Entity\HistoriqueConfigurationFinance;
 use App\Entity\InscriptionEleve;
 use App\Entity\Paiement;
 use App\Entity\PaiementPersonnel;
@@ -64,6 +65,8 @@ final class FinanceController extends AbstractController
         $schools = $this->schools($ecoles);
         $school = $this->ecoleFiltre($request, $schools, $ecoles);
         $vue = $this->vue($request->query->getString('vue', $request->request->getString('vue', 'historique')));
+        $section = $request->query->getString('section', $request->request->getString('section', 'frais')) === 'personnel' ? 'personnel' : 'frais';
+        $listeConfiguration = $request->query->getString('liste') === 'historique' ? 'historique' : 'index';
 
         if ($request->isMethod('POST') && $schools !== []) {
             $action = $request->request->getString('action');
@@ -85,7 +88,7 @@ final class FinanceController extends AbstractController
             }
 
             $ok = match ($action) {
-                'frais' => $postedSchool ? $this->configurerFrais($request, $postedSchool, $em) : $this->ecoleManquante(),
+                'frais' => $postedSchool ? $this->configurerFrais($request, $postedSchool, $frais, $paiements, $em) : $this->ecoleManquante(),
                 'depense' => $postedSchool ? $this->decaisser($request, $postedSchool, $em) : $this->ecoleManquante(),
                 'avance' => $postedSchool ? $this->avancerSalaire($request, $postedSchool, $paiements, $depenses, $paiementsPersonnel, $professeurs, $users, $remunerations, $em) : $this->ecoleManquante(),
                 'remuneration' => $this->configurerRemuneration($request, $school, $professeurs, $users, $remunerations, $em),
@@ -109,10 +112,18 @@ final class FinanceController extends AbstractController
                 });
             }
 
-            return $this->redirectToRoute('app_finance_index', [
+            $params = [
                 'ecole' => $this->filtreRetour($request, $school),
                 'vue' => $vue,
-            ]);
+            ];
+            if ($vue === 'configuration') {
+                $params['section'] = $action === 'remuneration' ? 'personnel' : 'frais';
+                if (!$ok && $request->request->getInt('configuration_id') > 0) {
+                    $params['modifier'] = $request->request->getInt('configuration_id');
+                }
+            }
+
+            return $this->redirectToRoute('app_finance_index', $params);
         }
 
         $portees = $school ? [$school] : $schools;
@@ -121,6 +132,18 @@ final class FinanceController extends AbstractController
         $salaires = $portees !== [] ? $paiementsPersonnel->findBy(['ecole' => $portees, 'deleted' => false], ['payeLe' => 'DESC']) : [];
         $fees = $portees !== [] ? $frais->findBy(['ecole' => $portees, 'deleted' => false], ['id' => 'DESC']) : [];
         $configs = $portees !== [] ? $remunerations->findBy(['ecole' => $portees, 'deleted' => false], ['id' => 'DESC']) : [];
+        $modification = null;
+        if ($vue === 'configuration' && $request->query->getInt('modifier') > 0) {
+            $modification = $section === 'personnel'
+                ? $remunerations->find($request->query->getInt('modifier'))
+                : $frais->find($request->query->getInt('modifier'));
+            if (!$modification || $modification->isDeleted() || !$modification->getEcole()
+                || !$this->canAccess($modification->getEcole())
+                || ($school && $school->getId() !== $modification->getEcole()->getId())
+                || ($modification instanceof RemunerationPersonnel && $modification->isEnabled() === false)) {
+                throw $this->createNotFoundException('Configuration introuvable.');
+            }
+        }
         $catalogue = [];
         foreach ($fees as $fee) {
             $catalogue[(string) $fee->getId()] = [
@@ -144,8 +167,14 @@ final class FinanceController extends AbstractController
             'ecole' => $school,
             'filtre' => $school ? (string) $school->getId() : 'toutes',
             'vue' => $vue,
+            'section' => $section,
+            'liste_configuration' => $listeConfiguration,
+            'modification' => $modification,
             'frais' => $fees,
             'remunerations' => $configs,
+            'historique_configurations' => $vue === 'configuration' && $listeConfiguration === 'historique' && $portees !== []
+                ? $em->getRepository(HistoriqueConfigurationFinance::class)->findBy(['ecole' => $portees, 'type' => $section], ['id' => 'DESC'])
+                : [],
             'paiements' => $encaissements,
             'depenses' => $decaissements,
             'salaires' => $salaires,
@@ -290,25 +319,42 @@ final class FinanceController extends AbstractController
         ]);
     }
 
-    private function configurerFrais(Request $request, Ecole $school, EntityManagerInterface $em): bool
+    private function configurerFrais(Request $request, Ecole $school, FraisScolaireRepository $frais, PaiementRepository $paiements, EntityManagerInterface $em): bool
     {
         $libelle = trim($request->request->getString('libelle'));
         $categorie = $request->request->getString('categorie');
         $devise = $request->request->getString('devise', 'USD');
-        $montant = (float) $request->request->get('montant');
-        if ($libelle === '' || $montant <= 0 || !in_array($categorie, ['inscription', 'scolaire', 'autre'], true) || !in_array($devise, ['USD', 'CDF'], true)) {
+        $montant = trim($request->request->getString('montant'));
+        if ($libelle === '' || mb_strlen($libelle) > 150 || !preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $montant) || (float) $montant <= 0 || !in_array($categorie, ['inscription', 'scolaire', 'autre'], true) || !in_array($devise, ['USD', 'CDF'], true)) {
             $this->addFlash('danger', 'Vérifiez le libellé, la catégorie, le montant et la devise.');
 
             return false;
         }
 
-        $fee = (new FraisScolaire())
-            ->setEcole($school)
+        $id = $request->request->getInt('configuration_id');
+        $fee = $id > 0 ? $frais->find($id) : new FraisScolaire();
+        if (!$fee || ($id > 0 && ($fee->isDeleted() || !$fee->getEcole() || !$this->canAccess($fee->getEcole()) || $fee->getEcole()->getId() !== $school->getId()))) {
+            throw $this->createNotFoundException('Frais introuvable.');
+        }
+        if ($id > 0 && ($fee->getDevise() !== $devise || $fee->getCategorie() !== $categorie) && $paiements->findOneBy(['frais' => $fee])) {
+            $this->addFlash('danger', 'La catégorie et la devise ne peuvent pas être modifiées car des paiements sont liés à ce frais.');
+
+            return false;
+        }
+        $avant = $id > 0 ? $this->valeursConfiguration($fee) : null;
+        $fee->setEcole($school)
             ->setCategorie($categorie)
             ->setLibelle($libelle)
-            ->setMontant(number_format($montant, 2, '.', ''))
+            ->setMontant(number_format((float) $montant, 2, '.', ''))
             ->setDevise($devise);
-        if ($this->getUser() instanceof User) {
+        if ($avant !== null && $avant !== $this->valeursConfiguration($fee)) {
+            $auteur = $this->getUser();
+            if (!$auteur instanceof User) {
+                throw $this->createAccessDeniedException();
+            }
+            $em->persist(new HistoriqueConfigurationFinance($school, $auteur, 'frais', 'Frais #'.$fee->getId(), $avant, $this->valeursConfiguration($fee)));
+        }
+        if ($id === 0 && $this->getUser() instanceof User) {
             $fee->setCreatedBy($this->getUser());
         }
         $em->persist($fee);
@@ -473,11 +519,19 @@ final class FinanceController extends AbstractController
         RemunerationPersonnelRepository $remunerations,
         EntityManagerInterface $em,
     ): bool {
-        $cible = $this->resolvePersonnel($filtre, $request->request->getString('personnel'), $professeurs, $users);
+        $id = $request->request->getInt('configuration_id');
+        $originale = $id > 0 ? $remunerations->find($id) : null;
+        if ($id > 0 && (!$originale || $originale->isDeleted() || $originale->isEnabled() === false || !$originale->getEcole()
+            || !$this->canAccess($originale->getEcole()) || ($filtre && $filtre->getId() !== $originale->getEcole()->getId()))) {
+            throw $this->createNotFoundException('Rémunération introuvable.');
+        }
+        $cible = $originale
+            ? ['professeur' => $originale->getProfesseur(), 'personnel' => $originale->getPersonnel(), 'fiche' => $originale->getFiche()]
+            : $this->resolvePersonnel($filtre, $request->request->getString('personnel'), $professeurs, $users);
         $libelle = trim($request->request->getString('libelle'));
         $devise = $request->request->getString('devise', 'USD');
-        $montant = (float) $request->request->get('montant');
-        if ($cible === [] || $libelle === '' || $montant <= 0 || !in_array($devise, ['USD', 'CDF'], true)) {
+        $montant = trim($request->request->getString('montant'));
+        if ($cible === [] || !($cible['professeur'] || $cible['personnel'] || $cible['fiche']) || $libelle === '' || mb_strlen($libelle) > 150 || !preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D', $montant) || (float) $montant <= 0 || !in_array($devise, ['USD', 'CDF'], true)) {
             $this->addFlash('danger', 'Choisissez un agent, un libellé, un montant et une devise valides.');
 
             return false;
@@ -489,13 +543,33 @@ final class FinanceController extends AbstractController
 
             return false;
         }
+        if ($originale && $school->getId() !== $originale->getEcole()->getId()) {
+            $this->addFlash('danger', 'L’agent ne fait plus partie de cette école.');
+
+            return false;
+        }
 
         $anciennes = $remunerations->findBy($cible['professeur']
             ? ['professeur' => $cible['professeur'], 'deleted' => false]
             : ($cible['fiche']
                 ? ['fiche' => $cible['fiche'], 'deleted' => false]
                 : ['personnel' => $cible['personnel'], 'deleted' => false]));
+        $nouvellesValeurs = ['libelle' => $libelle, 'montant' => number_format((float) $montant, 2, '.', ''), 'devise' => $devise];
         foreach ($anciennes as $ancienne) {
+            if ($ancienne->isEnabled() !== false && $ancienne->getEcole()?->getId() !== $school->getId()) {
+                $this->addFlash('danger', 'Une rémunération active existe dans une autre école. Faites-la régulariser avant de continuer.');
+
+                return false;
+            }
+        }
+        foreach ($anciennes as $ancienne) {
+            if ($ancienne->isEnabled() !== false && $this->valeursConfiguration($ancienne) !== $nouvellesValeurs) {
+                $auteur = $this->getUser();
+                if (!$auteur instanceof User) {
+                    throw $this->createAccessDeniedException();
+                }
+                $em->persist(new HistoriqueConfigurationFinance($ancienne->getEcole(), $auteur, 'personnel', $ancienne->getBeneficiaireLabel(), $this->valeursConfiguration($ancienne), $nouvellesValeurs));
+            }
             $ancienne->setEnabled(false);
         }
 
@@ -505,7 +579,7 @@ final class FinanceController extends AbstractController
             ->setPersonnel($cible['personnel'])
             ->setFiche($cible['fiche'])
             ->setLibelle($libelle)
-            ->setMontant(number_format($montant, 2, '.', ''))
+            ->setMontant(number_format((float) $montant, 2, '.', ''))
             ->setDevise($devise);
         if ($this->getUser() instanceof User) {
             $config->setCreatedBy($this->getUser());
@@ -514,6 +588,20 @@ final class FinanceController extends AbstractController
         $em->flush();
 
         return true;
+    }
+
+    private function valeursConfiguration(FraisScolaire|RemunerationPersonnel $configuration): array
+    {
+        $valeurs = [
+            'libelle' => $configuration->getLibelle(),
+            'montant' => number_format((float) $configuration->getMontant(), 2, '.', ''),
+            'devise' => $configuration->getDevise(),
+        ];
+        if ($configuration instanceof FraisScolaire) {
+            $valeurs['categorie'] = $configuration->getCategorie();
+        }
+
+        return $valeurs;
     }
 
     private function encaisserEleve(
