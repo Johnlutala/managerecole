@@ -17,9 +17,6 @@ class JwtTokenService
     // Access Token expiration: 15 minutes
     private const ACCESS_TOKEN_LIFETIME = 900; // 15 * 60
     
-    // Refresh Token expiration: 30 days
-    private const REFRESH_TOKEN_LIFETIME = 2592000; // 30 * 24 * 60 * 60
-
     public function __construct(
         private string $secretKey,
         private string $algo,
@@ -76,9 +73,7 @@ class JwtTokenService
         $refreshToken = new RefreshToken();
         $refreshToken->setUser($user);
         $refreshToken->setToken($token);
-        $refreshToken->setExpiresAt(
-            new \DateTimeImmutable('+' . (self::REFRESH_TOKEN_LIFETIME) . ' seconds')
-        );
+        $refreshToken->setExpiresAt(null);
         $refreshToken->setUserAgent($request->headers->get('User-Agent'));
         $refreshToken->setIpAddress($request->getClientIp());
 
@@ -101,6 +96,14 @@ class JwtTokenService
         }
 
         $user = $token->getUser();
+        if (!$user || !$user->isEnabled() || $user->isDeleted()) {
+            return null;
+        }
+
+        if ($token->getExpiresAt() !== null) {
+            $token->setExpiresAt(null);
+            $this->entityManager->flush();
+        }
 
         // Optionnel: Vérifier l'User-Agent et IP pour plus de sécurité
         // $this->validateTokenSecurity($token, $request);

@@ -27,7 +27,7 @@ class RefreshTokenRepository extends ServiceEntityRepository
             ->andWhere('rt.revoked = false')
             ->andWhere('rt.deleted = false')
             ->andWhere('rt.enabled = true')
-            ->andWhere('rt.expiresAt > CURRENT_TIMESTAMP()')
+            ->andWhere('rt.expiresAt IS NULL OR rt.expiresAt > CURRENT_TIMESTAMP()')
             ->setParameter('token', $token)
             ->getQuery()
             ->getOneOrNullResult();
@@ -43,7 +43,7 @@ class RefreshTokenRepository extends ServiceEntityRepository
             ->andWhere('rt.revoked = false')
             ->andWhere('rt.deleted = false')
             ->andWhere('rt.enabled = true')
-            ->andWhere('rt.expiresAt > CURRENT_TIMESTAMP()')
+            ->andWhere('rt.expiresAt IS NULL OR rt.expiresAt > CURRENT_TIMESTAMP()')
             ->setParameter('user', $user)
             ->orderBy('rt.issuedAt', 'DESC')
             ->getQuery()

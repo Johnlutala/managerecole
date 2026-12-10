@@ -25,19 +25,21 @@ use App\Service\JwtTokenService;
 use Doctrine\Deprecations\Deprecation;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class AdminClasseElevesTest extends WebTestCase
 {
-    #[RunInSeparateProcess]
     public function testStudentsFeesAndAuthorization(): void
     {
         if (!extension_loaded('pdo_sqlite')) {
             self::markTestSkipped('L’extension pdo_sqlite est nécessaire.');
         }
+        $previousUrl = getenv('DATABASE_URL');
+        $previousEnv = $_ENV['DATABASE_URL'] ?? null;
+        $previousServer = $_SERVER['DATABASE_URL'] ?? null;
         putenv('DATABASE_URL=sqlite:///:memory:');
         $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'sqlite:///:memory:';
+        try {
         Deprecation::ignoreDeprecations('https://github.com/doctrine/orm/pull/11357');
         $client = static::createClient();
         $client->disableReboot();
@@ -102,10 +104,26 @@ final class AdminClasseElevesTest extends WebTestCase
         self::assertFalse($items[1]['inscriptionLiee']);
         self::assertNull($items[1]['frais']['inscription'][0]['reste']);
 
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $enrolmentPayment = $em->find(Paiement::class, $enrolmentPayment->getId());
         $enrolmentPayment->setTauxChange(null);
         $em->flush();
         $client->request('GET', $path, server: $auth);
         self::assertResponseStatusCodeSame(422);
         self::assertStringContainsString('Conversion impossible', $client->getResponse()->getContent());
+        } finally {
+            static::ensureKernelShutdown();
+            $previousUrl === false ? putenv('DATABASE_URL') : putenv('DATABASE_URL='.$previousUrl);
+            if ($previousEnv === null) {
+                unset($_ENV['DATABASE_URL']);
+            } else {
+                $_ENV['DATABASE_URL'] = $previousEnv;
+            }
+            if ($previousServer === null) {
+                unset($_SERVER['DATABASE_URL']);
+            } else {
+                $_SERVER['DATABASE_URL'] = $previousServer;
+            }
+        }
     }
 }

@@ -24,7 +24,7 @@ class RefreshToken
     #[ORM\Column(type: 'text')]
     private ?string $token = null;
 
-    #[ORM\Column(type: 'datetime_immutable')]
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $expiresAt = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
@@ -79,7 +79,7 @@ class RefreshToken
         return $this->expiresAt;
     }
 
-    public function setExpiresAt(\DateTimeImmutable $expiresAt): static
+    public function setExpiresAt(?\DateTimeImmutable $expiresAt): static
     {
         $this->expiresAt = $expiresAt;
         return $this;
@@ -134,6 +134,6 @@ class RefreshToken
         return !$this->revoked && 
                !$this->deleted && 
                $this->enabled && 
-               $this->expiresAt > new \DateTimeImmutable();
+               ($this->expiresAt === null || $this->expiresAt > new \DateTimeImmutable());
     }
 }
