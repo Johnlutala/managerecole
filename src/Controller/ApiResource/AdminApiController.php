@@ -7,6 +7,8 @@ use App\Entity\Classe;
 use App\Entity\Depense;
 use App\Entity\Ecole;
 use App\Entity\Eleve;
+use App\Entity\FraisScolaire;
+use App\Entity\InscriptionEleve;
 use App\Entity\Option;
 use App\Entity\Paiement;
 use App\Entity\PaiementPersonnel;
@@ -16,6 +18,7 @@ use App\Entity\User;
 use App\Repository\AutorisationPaieRepository;
 use App\Repository\PersonnelRepository;
 use App\Service\AutorisationPaieService;
+use App\Service\ChangeService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -84,6 +87,106 @@ final class AdminApiController extends AbstractApiController
     public function classes(int $id, Request $request): JsonResponse
     {
         return $this->repartition($id, $request, 'classe');
+    }
+
+    #[Route('/ecoles/{id}/classes/{classeId}/eleves', name: 'classe_eleves', requirements: ['id' => '\d+', 'classeId' => '\d+'], methods: ['GET'])]
+    public function classeEleves(int $id, int $classeId, Request $request): JsonResponse
+    {
+        $admin = $this->admin($request);
+        if ($admin instanceof JsonResponse) {
+            return $admin;
+        }
+
+        $ecole = $this->em->getRepository(Ecole::class)->find($id);
+        $classe = $this->em->getRepository(Classe::class)->find($classeId);
+        if (!$ecole || $ecole->isDeleted() || !$classe || $classe->isDeleted() || $classe->getEcole()?->getId() !== $ecole->getId()) {
+            return $this->error('Classe introuvable dans cette école.', [], 'Élèves', Response::HTTP_NOT_FOUND);
+        }
+
+        $eleves = $this->em->getRepository(Eleve::class)->createQueryBuilder('e')
+            ->where('e.ecole = :ecole AND e.classe = :classe')
+            ->andWhere('e.deleted = false OR e.deleted IS NULL')
+            ->setParameter('ecole', $ecole)->setParameter('classe', $classe)
+            ->orderBy('e.nom', 'ASC')->addOrderBy('e.postnom', 'ASC')->addOrderBy('e.prenom', 'ASC')
+            ->getQuery()->getResult();
+        $frais = $this->em->getRepository(FraisScolaire::class)->findBy(
+            ['ecole' => $ecole, 'deleted' => false, 'enabled' => true, 'categorie' => ['inscription', 'scolaire']],
+            ['id' => 'ASC']
+        );
+        $inscriptions = $this->em->getRepository(InscriptionEleve::class)->createQueryBuilder('i')
+            ->where('i.etablissement = :ecole AND i.reference IS NOT NULL')
+            ->andWhere('i.deleted = false OR i.deleted IS NULL')
+            ->setParameter('ecole', $ecole)->getQuery()->getResult();
+        $parReference = [];
+        foreach ($inscriptions as $inscription) {
+            $reference = trim((string) $inscription->getReference());
+            if ($reference !== '') {
+                $parReference[$reference][] = $inscription;
+            }
+        }
+
+        $paiements = $this->em->getRepository(Paiement::class)->createQueryBuilder('p')
+            ->join('p.frais', 'f')->addSelect('f')
+            ->leftJoin('p.eleve', 'e')->addSelect('e')
+            ->leftJoin('p.inscription', 'i')->addSelect('i')
+            ->where('p.ecole = :ecole AND p.statut = :statut')
+            ->andWhere('f.categorie IN (:categories)')
+            ->setParameter('ecole', $ecole)->setParameter('statut', 'valide')
+            ->setParameter('categories', ['inscription', 'scolaire'])
+            ->getQuery()->getResult();
+        $parEleve = [];
+        $parInscription = [];
+        foreach ($paiements as $paiement) {
+            if ($paiement->getEleve()) {
+                $parEleve[$paiement->getEleve()->getId()][$paiement->getId()] = $paiement;
+            }
+            if ($paiement->getInscription()) {
+                $parInscription[$paiement->getInscription()->getId()][$paiement->getId()] = $paiement;
+            }
+        }
+
+        $items = [];
+        try {
+            foreach ($eleves as $eleve) {
+                $inscriptionsEleve = $parReference[trim((string) $eleve->getMatricule())] ?? [];
+                $paiementsEleve = $parEleve[$eleve->getId()] ?? [];
+                foreach ($inscriptionsEleve as $inscription) {
+                    $paiementsEleve += $parInscription[$inscription->getId()] ?? [];
+                }
+                $totaux = [];
+                foreach ($paiementsEleve as $paiement) {
+                    $fee = $paiement->getFrais();
+                    $fid = $fee->getId();
+                    $totaux[$fid] = ($totaux[$fid] ?? 0) + ChangeService::convertir((float) $paiement->getMontant(), $paiement->getDevise(), $fee->getDevise(), $paiement->getTauxChange(), false);
+                }
+                $detail = ['inscription' => [], 'scolaire' => []];
+                foreach ($frais as $fee) {
+                    $paye = $totaux[$fee->getId()] ?? 0.0;
+                    $montant = (float) $fee->getMontant();
+                    $complet = $montant > 0 && $paye >= $montant;
+                    $detail[$fee->getCategorie()][] = [
+                        'libelle' => $fee->getLibelle(),
+                        'anneeScolaire' => $fee->getAnneeScolaire()?->getLibelle(),
+                        'devise' => $fee->getDevise(),
+                        'montant' => $montant,
+                        'paye' => round($paye, 2),
+                        'reste' => $inscriptionsEleve !== [] || $complet ? round(max(0, $montant - $paye), 2) : null,
+                        'complet' => $complet,
+                    ];
+                }
+                $items[] = [
+                    'id' => $eleve->getId(),
+                    'nomComplet' => trim(implode(' ', array_filter([$eleve->getNom(), $eleve->getPostnom(), $eleve->getPrenom()]))),
+                    'sexe' => $eleve->getSexe(),
+                    'inscriptionLiee' => $inscriptionsEleve !== [],
+                    'frais' => $detail,
+                ];
+            }
+        } catch (\DomainException $e) {
+            return $this->error($e->getMessage(), [], 'Élèves', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->success(['classe' => ['id' => $classe->getId(), 'nom' => $classe->getNom()], 'items' => $items], 'Élèves par classe');
     }
 
     #[Route('/ecoles/{id}/options', name: 'options', requirements: ['id' => '\d+'], methods: ['GET'])]

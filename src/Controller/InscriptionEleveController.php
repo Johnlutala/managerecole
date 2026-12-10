@@ -380,6 +380,7 @@ final class InscriptionEleveController extends AbstractController
         // 8. Valider l'inscription.
         $inscription
             ->setStatut('validee')
+            ->setReference($eleve->getMatricule())
             ->setDateValidation(new \DateTime());
 
         $entityManager->flush();
