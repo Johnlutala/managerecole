@@ -33,6 +33,22 @@ class RefreshTokenRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    public function isSessionValid(int $sessionId, int $userId): bool
+    {
+        return (int) $this->createQueryBuilder('rt')
+            ->select('COUNT(rt.id)')
+            ->where('rt.id = :id')
+            ->andWhere('rt.user = :user')
+            ->andWhere('rt.revoked = false')
+            ->andWhere('rt.deleted = false')
+            ->andWhere('rt.enabled = true')
+            ->andWhere('rt.expiresAt IS NULL OR rt.expiresAt > CURRENT_TIMESTAMP()')
+            ->setParameter('id', $sessionId)
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
     /**
      * Find all valid refresh tokens for a user
      */

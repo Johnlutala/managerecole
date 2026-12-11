@@ -30,11 +30,13 @@ class JwtTokenService
      */
     public function generateTokenPair(User $user, Request $request): array
     {
-        // Générer l'Access Token
-        $accessToken = $this->generateAccessToken($user);
-
         // Générer le Refresh Token
         $refreshToken = $this->generateAndStoreRefreshToken($user, $request);
+        $session = $this->refreshTokenRepository->findValidToken($refreshToken);
+        if (!$session || !$session->getId()) {
+            throw new \LogicException('La session créée est introuvable.');
+        }
+        $accessToken = $this->generateAccessToken($user, $session->getId());
 
         return [
             'accessToken' => $accessToken,
@@ -47,7 +49,7 @@ class JwtTokenService
     /**
      * Génère un Access Token pour un utilisateur
      */
-    public function generateAccessToken(User $user): string
+    public function generateAccessToken(User $user, ?int $sessionId = null): string
     {
         $now = time();
         $payload = [
@@ -58,6 +60,9 @@ class JwtTokenService
             'email' => $user->getEmail(),
             'roles' => $user->getRoles(),
         ];
+        if ($sessionId !== null) {
+            $payload['sid'] = $sessionId;
+        }
 
         return JWT::encode($payload, $this->secretKey, $this->algo);
     }
@@ -109,7 +114,7 @@ class JwtTokenService
         // $this->validateTokenSecurity($token, $request);
 
         // Générer un nouvel Access Token
-        $newAccessToken = $this->generateAccessToken($user);
+        $newAccessToken = $this->generateAccessToken($user, $token->getId());
 
         // Optionnel: Générer aussi un nouveau Refresh Token (rotation)
         // Cela augmente la sécurité mais nécessite plus de gestion
@@ -176,7 +181,6 @@ class JwtTokenService
         try {
             $decoded = JWT::decode($token, new Key($this->secretKey, $this->algo));
 
-            return (array) $decoded;
         } catch (ExpiredException $e) {
             return [
                 "error" => "Token expiré",
@@ -193,6 +197,18 @@ class JwtTokenService
                 "code" => 3
             ];
         }
+
+        $payload = (array) $decoded;
+        if (array_key_exists('sid', $payload)) {
+            $sessionId = $payload['sid'];
+            $userId = $payload['sub'] ?? null;
+            if (!is_int($sessionId) || $sessionId <= 0 || !is_int($userId) || $userId <= 0
+                || !$this->refreshTokenRepository->isSessionValid($sessionId, $userId)) {
+                return ['error' => 'Session révoquée', 'code' => 'SESSION_REVOKED'];
+            }
+        }
+
+        return $payload;
     }
 
     /**

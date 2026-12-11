@@ -27,6 +27,7 @@ use App\Service\JwtTokenService;
 use Doctrine\Deprecations\Deprecation;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Firebase\JWT\JWT;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -62,6 +63,8 @@ final class PersistentSessionTest extends WebTestCase
             $value = $service->generateAndStoreRefreshToken($user, Request::create('/'));
             $repository = static::getContainer()->get(RefreshTokenRepository::class);
             self::assertNull($repository->findValidToken($value)->getExpiresAt());
+            $repository->findValidToken($value)->setIssuedAt(new \DateTimeImmutable('-1 year'));
+            $em->flush();
             self::assertSame(0, $service->cleanupExpiredTokens());
 
             $requestRefresh = static function (string $token) use ($client): void {
@@ -71,6 +74,20 @@ final class PersistentSessionTest extends WebTestCase
             self::assertResponseIsSuccessful();
             $body = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
             self::assertNotEmpty($body['data']['tokens']['accessToken']);
+            $accessToken = $body['data']['tokens']['accessToken'];
+            $otherSession = $service->generateTokenPair($user, Request::create('/'));
+            $payload = $service->validateAndDecode($accessToken);
+            self::assertArrayNotHasKey('error', $payload);
+            self::assertSame(900, $payload['exp'] - $payload['iat']);
+            try {
+                JWT::$timestamp = $payload['exp'] + 1;
+                self::assertSame(1, $service->validateAndDecode($accessToken)['code']);
+            } finally {
+                JWT::$timestamp = null;
+            }
+            $requestRefresh($value);
+            self::assertResponseIsSuccessful();
+            $accessToken = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['tokens']['accessToken'];
 
             $em = static::getContainer()->get(EntityManagerInterface::class);
             $user = $em->find(User::class, $user->getId());
@@ -87,8 +104,14 @@ final class PersistentSessionTest extends WebTestCase
             $requestRefresh('old-expired');
             self::assertResponseStatusCodeSame(401);
 
-            $client->request('POST', '/api/v1/auth/logout', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['refreshToken' => $value], JSON_THROW_ON_ERROR));
+            $client->request('POST', '/api/v1/auth/logout-device', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['refreshToken' => $value], JSON_THROW_ON_ERROR));
             self::assertResponseIsSuccessful();
+            self::assertSame('SESSION_REVOKED', $service->validateAndDecode($accessToken)['code']);
+            self::assertArrayNotHasKey('error', $service->validateAndDecode($otherSession['accessToken']));
+            $client->request('GET', '/api/v1/auth/verify', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$accessToken]);
+            self::assertResponseStatusCodeSame(401);
+            $client->request('GET', '/api/rest/v1/mobile/me', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$accessToken]);
+            self::assertResponseStatusCodeSame(401);
             $requestRefresh($value);
             self::assertResponseStatusCodeSame(401);
 

@@ -7,10 +7,10 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 ### Caractéristiques principales
 
 ✅ **Access Token + Refresh Token** - Séparation des responsabilités
-✅ **Expiration automatique** - Access Token : 15 minutes, Refresh Token : 30 jours
-✅ **Révocation complète** - Logout = revocation de tous les tokens
-✅ **Stockage sécurisé** - Tokens persisted en base de données
-✅ **IP & User-Agent tracking** - Prévention de vol de session
+✅ **Session persistante** - Access Token : 15 minutes, renouvelé automatiquement ; Refresh Token : sans expiration
+✅ **Révocation par appareil** - La déconnexion révoque la session correspondante
+✅ **Stockage** - Refresh tokens enregistrés en base de données
+✅ **IP & User-Agent** - Métadonnées enregistrées, sans contrôle strict
 ✅ **Nettoyage automatique** - Suppression des tokens expirés
 ✅ **Endpoints protégés** - Middleware d'authentification API
 
@@ -26,10 +26,10 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 - **Avantage** : Si compromis, dégâts limités
 
 ### 2. Refresh Token (Longue durée)
-- **Durée de vie** : 30 jours (2592000 secondes)
+- **Durée de vie** : sans expiration pour les nouvelles sessions, jusqu'à révocation
 - **Stockage** : Base de données (table `refresh_token`)
 - **Contenu** : Référence utilisateur + metadonnées
-- **Avantage** : Peut être révoqué instantanément
+- **Avantage** : Peut être révoqué instantanément, ainsi que les nouveaux access tokens liés à la session
 - **Sécurité** : Non exposé à chaque requête
 
 ### 3. Fluxe d'authentification
@@ -61,16 +61,15 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 │  Flutter SharedPreferences           │
 │  - accessToken                       │
 │  - refreshToken                      │
-│  - expirationTime                    │
 └──────────────────────────────────────┘
        │
-       │ 4a. Avant expiration
+       │ 4a. Après expiration de l'access token (réponse 401)
        │    POST /api/v1/auth/refresh
        │    {refreshToken}
        │                        
        │ 4b. Ou logout
-       │    POST /api/v1/auth/logout
-       │    Headers: Authorization: Bearer <token>
+       │    POST /api/v1/auth/logout-device
+       │    {refreshToken}
        ▼
        ✓ Accès API sécurisé
 ```
@@ -78,6 +77,11 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 ---
 
 ## 🚀 Endpoints API
+
+Les anciennes sessions avec un refresh token déjà expiré nécessitent une nouvelle
+connexion. Les anciens access tokens sans référence de session restent valides
+jusqu'à leur expiration, au maximum 15 minutes après leur émission. Les exemples
+Flutter historiques ci-dessous ne remplacent pas le code de l'application mobile.
 
 ### 1. POST `/api/v1/auth/login`
 
@@ -138,12 +142,16 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 **Success Response (200)** :
 ```json
 {
-  "success": true,
+  "code": "0",
+  "message": "Succès",
   "data": {
-    "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "refreshToken": "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
-    "expiresIn": 900,
-    "tokenType": "Bearer"
+    "tokens": {
+      "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "refreshToken": "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+      "expiresIn": 900,
+      "tokenType": "Bearer"
+    },
+    "user": {}
   }
 }
 ```
@@ -151,8 +159,9 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 **Error Response (401)** :
 ```json
 {
-  "error": "Invalid or expired refresh token",
-  "code": "INVALID_REFRESH_TOKEN"
+  "message": "Refresh token invalide ou expiré.",
+  "code": "1",
+  "errors": []
 }
 ```
 
@@ -160,18 +169,23 @@ Ce système implémente un mécanisme d'authentification **sécurisé et robuste
 
 ### 3. POST `/api/v1/auth/logout`
 
-**Description** : Révoquer tous les tokens de l'utilisateur
+**Description** : Révoquer le refresh token fourni avec un access token valide.
+L'application mobile utilise plutôt `/logout-device`, qui fonctionne aussi
+lorsque l'access token a expiré.
 
 **Request Headers** :
 ```
 Authorization: Bearer <accessToken>
 ```
 
+**Request** : `{"refreshToken": "<refreshToken>"}`
+
 **Success Response (200)** :
 ```json
 {
-  "success": true,
-  "message": "Logged out successfully"
+  "code": "0",
+  "message": "Succès",
+  "data": []
 }
 ```
 
@@ -546,7 +560,7 @@ JWT_SECRET_KEY=9ed815c6b427d12f48f16df29c63c18e
 JWT_ALGO=HS256
 
 # Access Token: 15 minutes
-# Refresh Token: 30 days
+# Refresh Token: sans expiration pour les nouvelles sessions
 ```
 
 ### Configuration Symfony (config/routes.yaml)
@@ -564,7 +578,7 @@ CREATE TABLE refresh_token (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     token LONGTEXT NOT NULL,
-    expires_at DATETIME NOT NULL,
+    expires_at DATETIME NULL,
     issued_at DATETIME NOT NULL,
     user_agent VARCHAR(255),
     ip_address VARCHAR(45),
@@ -610,8 +624,9 @@ curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/refresh \
 ### 4. Logout
 
 ```bash
-curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/logout \
-  -H "Authorization: Bearer <accessToken>"
+curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/logout-device \
+  -H "Content-Type: application/json" \
+  -d '{"refreshToken":"<refreshToken>"}'
 ```
 
 ---
@@ -623,7 +638,7 @@ curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/logout \
    ├─ Utilisateur entre ses identifiants
    ├─ POST /api/v1/auth/login
    ├─ Reçoit (accessToken, refreshToken)
-   └─ Stockage local sécurisé
+   └─ Stockage local dans SharedPreferences
 
 2. UTILISATION NORMALE (< 15 min)
    ├─ Flutter inclut accessToken dans les requêtes
@@ -631,32 +646,20 @@ curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/logout \
    ├─ Accès à l'API sans problème
    └─ Token reste valide
 
-3. APPROCHE DE L'EXPIRATION (> 14 min)
-   ├─ Flutter détecte l'expiration imminente
-   ├─ POST /api/v1/auth/refresh {refreshToken}
-   ├─ Reçoit un nouvel accessToken
-   ├─ Mise à jour local
-   └─ Accès continue sans interruption
-
-4. TOKEN VRAIMENT EXPIRÉ
+3. ACCESS TOKEN EXPIRÉ
    ├─ Middleware rejette le token (401)
    ├─ Flutter déclenche automatic refresh
    ├─ Si refresh réussit → retenter requête
-   ├─ Si refresh échoue → Redirection login
-   └─ Utilisateur se reconnecte
+   └─ Si refresh échoue → afficher une erreur sans effacer la session locale
 
-5. LOGOUT
+4. LOGOUT
    ├─ Utilisateur appuie sur "Déconnexion"
-   ├─ POST /api/v1/auth/logout {accessToken}
-   ├─ Révocation en base de données
+   ├─ POST /api/v1/auth/logout-device {refreshToken}
+   ├─ Révocation de la session de cet appareil en base de données
    ├─ Suppression locale des tokens
    └─ Redirection vers login
 
-6. LOGOUT D'UN APPAREIL (Multi-device)
-   ├─ Utilisateur sélectionne "déconnecter ce device"
-   ├─ POST /api/v1/auth/logout-device {refreshToken}
-   ├─ Seul ce token est révoqué
-   └─ Autres appareils restent connectés
+   Les autres appareils restent connectés.
 ```
 
 ---
@@ -665,9 +668,8 @@ curl -X POST https://ecoles.cloud-cd.com/api/v1/auth/logout \
 
 ### Points forts
 
-✅ Access tokens sans état (JWT)
-✅ Refresh tokens en BD (révocation immédiate)
-✅ Pas de session serveur
+✅ Access tokens signés (JWT)
+✅ Sessions en BD (révocation immédiate des nouveaux access tokens)
 ✅ Très scalable horizontalement
 ✅ Fonctionne avec load balancer
 

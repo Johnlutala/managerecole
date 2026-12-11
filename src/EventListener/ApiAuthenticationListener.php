@@ -38,6 +38,7 @@ class ApiAuthenticationListener implements EventSubscriberInterface
             '/api/v1/auth/login',
             '/api/v1/auth/verify',
             '/api/v1/auth/refresh',
+            '/api/v1/auth/logout-device',
         ];
 
         if (in_array($request->getPathInfo(), $publicEndpoints)) {
