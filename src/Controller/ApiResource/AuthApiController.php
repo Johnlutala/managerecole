@@ -207,7 +207,7 @@ final class AuthApiController extends AbstractApiController
         if ($user->getEleve()) return 'eleve';
         if ($user->getParent()) return 'parent';
         if ($user->getProfesseur()) return 'professeur';
-        if (array_intersect(['ROLE_ADMIN', 'ROLE_SUPER_ADMIN'], $user->getRoles())) return 'admin';
+        if (array_intersect(['ROLE_ADMIN', 'ROLE_SUPER_ADMIN', 'ROLE_PROMOTEUR'], $user->getRoles())) return 'admin';
         return 'personnel';
     }
 }

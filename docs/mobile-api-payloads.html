@@ -51,6 +51,18 @@ th { background: #eaf0f7; }
 <p>Réponse normale : <code>{"code":"0","message":"Succès","data":{...}}</code>. Erreur : <code>{"code":"1","message":"...","errors":[]}</code>. Codes HTTP usuels : 400 payload incorrect, 401 token absent/expiré, 403 rôle/propriété refusé, 404 ressource absente, 409 conflit d’état, 422 données métier invalides.</p>
 <div class="note"><strong>Important :</strong> les données sont filtrées par le compte authentifié. Ne demandez pas au mobile de transmettre l’identifiant d’un élève, parent ou professeur pour choisir son propre profil. Les opérations admin exigent <code>ROLE_ADMIN</code> ou <code>ROLE_SUPER_ADMIN</code>.</div>
 
+<h2>Messagerie par école</h2>
+<p>Les parents conservent les routes <code>/api/rest/v1/mobile/parent/messages</code> et leur historique existant. Ils choisissent une école parmi celles de leurs enfants. Les professeurs et les autres personnels utilisent les routes ci-dessous. Les anciens messages aux professeurs restent visibles dans leur conversation et leur boîte précédente.</p>
+<table><thead><tr><th>Méthode / route</th><th>Usage</th></tr></thead><tbody>
+<tr><td>GET <code>/api/rest/v1/mobile/messagerie/ecoles</code></td><td>Écoles associées au compte.</td></tr>
+<tr><td>GET/POST <code>/api/rest/v1/mobile/messagerie/ecoles/{id}</code></td><td>Conversation personnelle avec la direction ; POST : <code>{"contenu":"..."}</code>.</td></tr>
+<tr><td>GET <code>/api/rest/v1/mobile/messagerie/non-lus</code></td><td>Nombre de réponses non lues de la direction.</td></tr>
+<tr><td>GET <code>/api/rest/v1/mobile/messagerie/conversations</code></td><td>Liste autorisée et compteur global dans <code>data.nonLus</code>.</td></tr>
+<tr><td>GET/POST <code>/api/rest/v1/mobile/messagerie/conversations/{type}/{personneId}/{ecoleId}</code></td><td>Historique ou réponse ; type <code>parent</code> ou <code>user</code>. POST : <code>{"contenu":"..."}</code>.</td></tr>
+</tbody></table>
+<p>Les préfects, directeurs et caissiers accèdent aux conversations de leur établissement ; administrateurs et promoteurs accèdent à toutes les écoles. Les autres comptes accèdent uniquement à leurs propres conversations. Une consultation GET marque les messages reçus comme lus. L’application actualise les compteurs périodiquement.</p>
+<p>Déploiement : appliquer la migration <code>Version20261211160000</code> avant d’utiliser la nouvelle messagerie, puis déployer l’API et reconstruire l’application mobile.</p>
+
 <h2>2. Élève</h2>
 <table><thead><tr><th>Méthode / route</th><th>Accès</th><th>Usage</th></tr></thead><tbody>
 <tr><td>GET <code>/api/rest/v1/mobile/me</code></td><td>Tout compte connecté</td><td>Identité du compte et profil associé.</td></tr>

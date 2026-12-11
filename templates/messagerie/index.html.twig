@@ -1,0 +1,131 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Messagerie{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <style>
+        .messaging { display:flex; height:calc(100vh - 130px); min-height:420px; border:1px solid #dfe3e5; border-radius:10px; overflow:hidden; background:#fff }
+        .messaging-list { width:320px; flex-shrink:0; border-right:1px solid #e5e8eb; overflow-y:auto }
+        .messaging-contact { display:block; padding:14px; border-bottom:1px solid #f0f2f5; color:inherit; text-decoration:none }
+        .messaging-contact:hover, .messaging-contact.active { background:#f0f2f5; color:inherit }
+        .messaging-chat { display:flex; flex:1; min-width:0; flex-direction:column; background:#efeae2 }
+        .messaging-header, .messaging-compose { padding:14px; background:#f0f2f5 }
+        .messaging-messages { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:10px }
+        .messaging-bubble { align-self:flex-start; max-width:80%; background:white; border-radius:8px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere }
+        .messaging-bubble.mine { align-self:flex-end; background:#d9fdd3 }
+        @media (max-width:767px) {
+            .messaging { height:calc(100vh - 125px); min-height:350px }
+            .messaging-list { width:100% }
+            .messaging.has-selection .messaging-list { display:none }
+            .messaging:not(.has-selection) .messaging-chat { display:none }
+        }
+    </style>
+{% endblock %}
+
+{% block body %}
+<div class="content-page">
+    <div class="container-fluid py-3">
+        <div class="messaging{{ person ? ' has-selection' : '' }}">
+            <aside class="messaging-list">
+                <h4 class="p-3 mb-0">Messagerie</h4>
+                {% if user.parent %}
+                    {% for item in schools %}
+                        <a class="messaging-contact" href="{{ path('app_messaging_index', {type: 'parent', personne: user.parent.id, ecole: item.id}) }}">
+                            <strong>{{ item.nom }}</strong><br><small>Direction</small>
+                        </a>
+                    {% endfor %}
+                {% else %}
+                    {% for item in schools %}
+                        <a class="messaging-contact" href="{{ path('app_messaging_index', {type: 'user', personne: user.id, ecole: item.id}) }}">
+                            <strong>{{ item.nom }}</strong><br><small>Contacter la direction</small>
+                        </a>
+                    {% endfor %}
+                {% endif %}
+                {% for conversation in conversations %}
+                    {% set contact = conversation.person %}
+                    {% set ownConversation = conversation.type == 'parent' ? (user.parent and user.parent.id == contact.id) : user.id == contact.id %}
+                    <a class="messaging-contact{{ school and school.id == conversation.school.id and type == conversation.type and person and person.id == contact.id ? ' active' : '' }}"
+                       href="{{ path('app_messaging_index', {type: conversation.type, personne: contact.id, ecole: conversation.school.id}) }}">
+                        <strong>
+                            {% if ownConversation %}Direction
+                            {% elseif conversation.type == 'parent' %}{{ contact.prenom }} {{ contact.nom }}
+                            {% else %}{{ contact.firstname }} {{ contact.lastname }}{% endif %}
+                        </strong>
+                        {% if conversation.unread %}<span class="badge bg-success float-end">{{ conversation.unread }}</span>{% endif %}
+                        <br><small>{{ ownConversation ? 'École' : (conversation.type == 'parent' ? 'Parent' : (contact.professeur ? 'Professeur' : 'Personnel')) }} · {{ conversation.school.nom }}</small>
+                        <div class="text-muted text-truncate">{{ conversation.last.contenu }}</div>
+                    </a>
+                {% else %}
+                    <p class="text-muted p-3">Aucune conversation pour le moment.</p>
+                {% endfor %}
+                {% if is_granted('ROLE_PROFESSEUR') %}
+                    <a class="messaging-contact" href="{{ path('app_professeur_messages_index') }}">Messages précédents de l’administration</a>
+                {% endif %}
+                {% if is_granted('ROLE_ADMIN') %}
+                    <a class="messaging-contact" href="{{ path('app_parent_messages_index') }}">Contacter un parent</a>
+                {% endif %}
+            </aside>
+            <section class="messaging-chat">
+                {% if person %}
+                    <div class="messaging-header">
+                        <a href="{{ path('app_messaging_index') }}" class="d-md-none me-2" aria-label="Retour aux conversations">←</a>
+                        <strong>{% if own %}Direction{% elseif type == 'parent' %}{{ person.prenom }} {{ person.nom }}{% else %}{{ person.firstname }} {{ person.lastname }}{% endif %}</strong>
+                        <small class="text-muted ms-2">{{ school.nom }}</small>
+                    </div>
+                    <div class="messaging-messages" id="messaging-messages">
+                        {% for message in messages %}
+                            <div class="messaging-bubble{{ message.deMoi ? ' mine' : '' }}">{{ message.contenu }}<br><small class="text-muted">{{ message.envoyeLe|date('d/m/Y H:i') }}</small></div>
+                        {% else %}
+                            <p class="text-muted text-center">Commencez la conversation.</p>
+                        {% endfor %}
+                    </div>
+                    {% for flash in app.flashes('warning') %}<div class="alert alert-warning m-2">{{ flash }}</div>{% endfor %}
+                    <form class="messaging-compose d-flex gap-2" method="post">
+                        <input type="hidden" name="_token" value="{{ csrf_token('messagerie_' ~ type ~ '_' ~ person.id ~ '_' ~ school.id) }}">
+                        <textarea class="form-control" name="contenu" rows="2" maxlength="10000" required aria-label="Message" placeholder="Écrire un message"></textarea>
+                        <button class="btn btn-success" type="submit">Envoyer</button>
+                    </form>
+                {% else %}
+                    <div class="m-auto text-center text-muted p-4">Sélectionnez une conversation.</div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    <script>
+        (() => {
+            const messages = document.getElementById('messaging-messages');
+            if (messages) messages.scrollTop = messages.scrollHeight;
+            let pending = false;
+            async function refreshConversation() {
+                if (pending || document.hidden) return;
+                pending = true;
+                try {
+                    const response = await fetch(window.location.href, {cache: 'no-store'});
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const oldList = document.querySelector('.messaging-list');
+                    const newList = html.querySelector('.messaging-list');
+                    if (!oldList || !newList) throw new Error('Liste de conversations absente');
+                    oldList.innerHTML = newList.innerHTML;
+                    const updated = html.getElementById('messaging-messages');
+                    if (messages && updated && messages.innerHTML !== updated.innerHTML) {
+                        const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 60;
+                        messages.innerHTML = updated.innerHTML;
+                        if (atBottom) messages.scrollTop = messages.scrollHeight;
+                    }
+                } catch (error) {
+                    console.error('Impossible de mettre à jour la messagerie.', error);
+                } finally {
+                    pending = false;
+                }
+            }
+            setInterval(refreshConversation, 10000);
+        })();
+    </script>
+{% endblock %}
