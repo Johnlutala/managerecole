@@ -230,7 +230,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 5px;
+            gap: 4px;
             font-size: 14px;
             font-weight: 600;
         }
@@ -257,12 +257,15 @@
             color: white;
             font-size: 10px;
             min-width: 20px;
-            height: 20px;
-            padding: 0 6px;
+            height: 10px;
+            padding: 0 1px;
             border-radius: 20px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            position: relative;
+            top: 0px; /* Descend légèrement le nombre */
+            margin-left: -2px;
         }
 
         .messaging-empty {
@@ -477,19 +480,9 @@
                             <input type="hidden" name="_token" value="{{ csrf_token('messagerie_' ~ type ~ '_' ~ person.id ~ '_' ~ school.id) }}">
                             <textarea class="form-control" name="contenu" rows="2" maxlength="10000" required aria-label="Message" placeholder="Écrire un message"></textarea>
                             <button class="btn btn-success btn-send" type="submit" aria-label="Envoyer">
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="22"
-                                    height="22"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="white"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                >
-                                    <path d="M22 2L11 13"/>
-                                    <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="15"  viewBox="0 0 24 24"
+                                    fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/>
                                 </svg>
                             </button>
                         </form>
