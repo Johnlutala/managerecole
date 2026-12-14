@@ -15,6 +15,7 @@ use App\Entity\InscriptionEleve;
 use App\Entity\MessageEcole;
 use App\Entity\MessageParent;
 use App\Entity\MessageProfesseur;
+use App\Entity\MobilePresence;
 use App\Entity\Option;
 use App\Entity\Paiement;
 use App\Entity\PaiementPersonnel;
@@ -54,7 +55,7 @@ final class MessagingTest extends WebTestCase
                 RemunerationPersonnel::class, Eleve::class, Parents::class, Personnel::class,
                 Professeur::class, Classe::class, Option::class, Section::class, AnneeScolaire::class,
                 AutorisationPaie::class, HistoriqueConfigurationFinance::class, Cours::class,
-                MessageEcole::class, MessageParent::class, MessageProfesseur::class,
+                MessageEcole::class, MessageParent::class, MessageProfesseur::class, MobilePresence::class,
             ];
             (new SchemaTool($em))->createSchema(array_map($em->getClassMetadata(...), $entities));
             $schoolA = (new Ecole())->setNom('École A')->setAdresse('A');
@@ -210,6 +211,85 @@ final class MessagingTest extends WebTestCase
             self::assertResponseIsSuccessful();
             $client->request('GET', '/api/rest/v1/mobile/messagerie/conversations', server: $teacherAuth);
             self::assertSame(0, json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['nonLus']);
+
+            $presencePath = '/api/rest/v1/mobile/messagerie/presence';
+            $client->request('POST', $presencePath);
+            self::assertResponseStatusCodeSame(401);
+            $client->request('GET', $presencePath, server: $teacherAuth);
+            self::assertResponseStatusCodeSame(405);
+            $client->request('GET', $userConversation, server: $managerAuth);
+            self::assertNull(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $client->request('POST', $presencePath, server: $teacherAuth);
+            self::assertResponseIsSuccessful();
+            self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
+            $client->request('POST', $presencePath, server: $teacherAuth);
+            self::assertResponseIsSuccessful();
+            $client->request('GET', $userConversation, server: $managerAuth);
+            self::assertTrue(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $client->request('GET', $userConversation, server: $outsiderAuth);
+            self::assertResponseStatusCodeSame(404);
+            $client->request('POST', $presencePath, server: $managerAuth);
+            self::assertResponseIsSuccessful();
+            $client->request('GET', $userConversation, server: $teacherAuth);
+            self::assertNull(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $em->getConnection()->update('mobile_presence', ['last_seen_at' => '2000-01-01 00:00:00'], ['user_id' => $teacher->getId()]);
+            $client->request('GET', $userConversation, server: $managerAuth);
+            self::assertFalse(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $em->getConnection()->update('mobile_presence', ['last_seen_at' => '2999-01-01 00:00:00'], ['user_id' => $teacher->getId()]);
+            $client->request('GET', $userConversation, server: $managerAuth);
+            self::assertNull(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $client->request('POST', $presencePath, server: $parentAuth);
+            self::assertResponseIsSuccessful();
+            $client->request('GET', $apiConversation, server: $managerAuth);
+            self::assertTrue(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+            $client->request('GET', $apiConversation, server: $parentAuth);
+            self::assertNull(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['destinataireEnLigne']);
+
+            $em = static::getContainer()->get(EntityManagerInterface::class);
+            $parent = $em->find(Parents::class, $parent->getId());
+            $parentUser = $em->find(User::class, $parentUser->getId());
+            $manager = $em->find(User::class, $manager->getId());
+            $teacher = $em->find(User::class, $teacher->getId());
+            $schoolA = $em->find(Ecole::class, $schoolA->getId());
+            $oldMessage = $em->find(MessageProfesseur::class, $oldMessage->getId());
+            $oldMessage->setLuLe(null);
+            foreach ([
+                new MessageParent($parent, $schoolA, $parentUser, 'parent sent', true),
+                new MessageParent($parent, $schoolA, $manager, 'school to parent', false),
+                new MessageEcole($schoolA, $teacher, $teacher, 'teacher sent', false),
+                new MessageEcole($schoolA, $teacher, $manager, 'school to teacher', true),
+            ] as $message) $em->persist($message);
+            $em->flush();
+
+            $client->request('GET', $apiConversation, server: $parentAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertFalse($messages['parent sent']['luParDestinataire']);
+            self::assertNull($messages['school to parent']['luParDestinataire']);
+            $client->request('GET', $apiConversation, server: $managerAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertTrue($messages['school to parent']['luParDestinataire']);
+            $client->request('GET', $apiConversation, server: $parentAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertTrue($messages['parent sent']['luParDestinataire']);
+
+            $adminAuth = ['HTTP_AUTHORIZATION' => 'Bearer '.$jwt->generateAccessToken($admin), 'CONTENT_TYPE' => 'application/json'];
+            $client->request('GET', $userConversation, server: $adminAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertFalse($messages["Ancien sujet\nAncien message professeur"]['luParDestinataire']);
+            self::assertNull($messages['school to teacher']['luParDestinataire']);
+            $client->request('GET', $userConversation, server: $managerAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertFalse($messages['school to teacher']['luParDestinataire']);
+            self::assertNull($messages["Ancien sujet\nAncien message professeur"]['luParDestinataire']);
+            $client->request('GET', $userConversation, server: $teacherAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertTrue($messages['teacher sent']['luParDestinataire']);
+            $client->request('GET', $userConversation, server: $managerAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertTrue($messages['school to teacher']['luParDestinataire']);
+            $client->request('GET', $userConversation, server: $adminAuth);
+            $messages = array_column(json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['data']['messages'], null, 'contenu');
+            self::assertTrue($messages["Ancien sujet\nAncien message professeur"]['luParDestinataire']);
         } finally {
             static::ensureKernelShutdown();
             $previousUrl === false ? putenv('DATABASE_URL') : putenv('DATABASE_URL='.$previousUrl);

@@ -13,6 +13,7 @@ use App\Service\MessagingAccess;
 use App\Service\MessagingInbox;
 use App\Service\LegacyProfessorMessages;
 use App\Service\ParentSchoolAccess;
+use App\Service\MobilePresenceService;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,19 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/rest/v1/mobile/messagerie')]
 final class SchoolMessagesApiController extends AbstractApiController
 {
+    #[Route('/presence', name: 'api_mobile_messagerie_presence', methods: ['POST'])]
+    public function presence(Request $request, MobilePresenceService $presence): JsonResponse
+    {
+        $auth = $this->checkAuthentication($request);
+        if (!$auth['status']) {
+            return $this->error($auth['message'], [], 'Messagerie', $auth['code']);
+        }
+        $presence->signal($auth['user']);
+        $response = $this->success([], 'Presence mobile');
+        $response->headers->addCacheControlDirective('no-store');
+        return $response;
+    }
+
     #[Route('/conversations', name: 'api_mobile_messagerie_liste', methods: ['GET'])]
     public function inbox(Request $request, MessagingInbox $inbox, ProfesseurMessageRepository $professorMessages): JsonResponse
     {
@@ -58,7 +72,7 @@ final class SchoolMessagesApiController extends AbstractApiController
     }
 
     #[Route('/conversations/{type}/{personId}/{schoolId}', name: 'api_mobile_messagerie_detail', requirements: ['type' => 'parent|user', 'personId' => '\d+', 'schoolId' => '\d+'], methods: ['GET', 'POST'])]
-    public function inboxConversation(Request $request, string $type, int $personId, int $schoolId, MessagingAccess $access, LegacyProfessorMessages $legacy): JsonResponse
+    public function inboxConversation(Request $request, string $type, int $personId, int $schoolId, MessagingAccess $access, LegacyProfessorMessages $legacy, MobilePresenceService $presence): JsonResponse
     {
         $auth = $this->checkAuthentication($request);
         if (!$auth['status']) {
@@ -116,13 +130,24 @@ final class SchoolMessagesApiController extends AbstractApiController
                 'contenu' => $message instanceof MessageProfesseur
                     ? $message->getSujet()."\n".$message->getContenu() : $message->getContenu(),
                 'deMoi' => $fromContact === $own,
+                'luParDestinataire' => $message->getExpediteur()?->getId() === $user->getId()
+                    ? ($message instanceof MessageParent
+                        ? ($message->isDeParent() ? $message->isLuParEcole() : $message->isLuParParent())
+                        : ($message instanceof MessageEcole ? $message->isLu() : $message->getLuLe() !== null))
+                    : null,
                 'envoyeLe' => $message->getEnvoyeLe()->format(DATE_ATOM),
             ];
         }
         if ($request->isMethod('GET')) {
             $this->em->flush();
         }
-        return $this->success(['messages' => $items], 'Conversation');
+        $recipient = $own ? null : ($person instanceof Parents ? $person->getUser() : $person);
+        $response = $this->success([
+            'messages' => $items,
+            'destinataireEnLigne' => $presence->isOnline($recipient),
+        ], 'Conversation');
+        $response->headers->addCacheControlDirective('no-store');
+        return $response;
     }
 
     #[Route('/ecoles', name: 'api_mobile_messagerie_ecoles', methods: ['GET'])]
