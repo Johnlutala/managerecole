@@ -71,6 +71,7 @@ th { background: #eaf0f7; }
 <tr><td>GET <code>/api/rest/v1/mobile/eleve/emploi-du-temps</code></td><td>Élève</td><td>Charge horaire de sa classe et de son option.</td></tr>
 <tr><td>GET <code>/api/rest/v1/eleves/{id}</code></td><td>Élève lui-même, parent lié, admin</td><td>Consulter un dossier autorisé.</td></tr>
 </tbody></table>
+<p>Pour un élève inscrit dans une option, l’horaire réunit les cours communs de la classe et ceux de son option ; les créneaux vides de l’option recouverts par un cours commun sont omis. Un élève sans option reçoit uniquement l’horaire général.</p>
 <p>Exemple dossier (les champs absents peuvent être <code>null</code>; les listes vides sont <code>[]</code>) :</p>
 <pre>{
   "code": "0", "message": "Succès", "data": {
@@ -125,7 +126,7 @@ th { background: #eaf0f7; }
 <h2>4. Professeur — profil, cotations et fiches de leçon</h2>
 <table><thead><tr><th>Méthode / route</th><th>Accès</th><th>Usage</th></tr></thead><tbody>
 <tr><td>GET <code>/api/rest/v1/mobile/me</code></td><td>Professeur</td><td>Identité complète, spécialité, école, section, grade et année.</td></tr>
-<tr><td>GET <code>/api/rest/v1/mobile/professeur/tableau-de-bord</code></td><td>Professeur</td><td>Profil et charge horaire attribuée.</td></tr>
+<tr><td>GET <code>/api/rest/v1/mobile/professeur/tableau-de-bord</code></td><td>Professeur</td><td>Profil, cours attribués et charge horaire.</td></tr>
 <tr><td>GET <code>/api/rest/v1/mobile/professeur/cotations?limit=100</code></td><td>Professeur</td><td>Ses cotations (brouillon, soumises ou validées); limite max. 200.</td></tr>
 <tr><td>POST <code>/api/rest/v1/mobile/professeur/cotations</code></td><td>Professeur propriétaire du cours</td><td>Enregistrer/soumettre en lot; périodes ouvertes, élèves de la classe et barème sont vérifiés.</td></tr>
 <tr><td>GET <code>/api/rest/v1/mobile/professeur/preparations</code></td><td>Professeur</td><td>Historique de ses fiches.</td></tr>
@@ -133,6 +134,9 @@ th { background: #eaf0f7; }
 <tr><td>PATCH <code>/api/rest/v1/mobile/professeur/preparations/{id}</code></td><td>Propriétaire, brouillon/à corriger</td><td>Modifier la fiche.</td></tr>
 <tr><td>POST <code>/api/rest/v1/mobile/professeur/preparations/{id}/soumettre</code></td><td>Propriétaire, brouillon/à corriger</td><td>Soumettre à la direction.</td></tr>
 </tbody></table>
+<p>Le tableau de bord renvoie <code>coursAttribues</code> (id, nom, classe et option) pour tous les cours non supprimés attribués au professeur, même sans horaire. <code>chargeHoraire</code> contient les créneaux dont il est le professeur explicite, ainsi que ceux dont le professeur est vide mais dont le cours lui est attribué. Un créneau vide ou attribué explicitement à un autre professeur n'est pas déduit du cours. Les champs <code>professeur</code> de ces créneaux déduits reflètent le professeur du cours, sans modifier la base.</p>
+<p>Lors de l’élaboration d’un horaire, les chevauchements de professeur et de classe sont refusés ; des options distinctes peuvent toutefois fonctionner en parallèle, sauf avec un cours général. Une réattribution de cours signale une éventuelle indisponibilité sans bloquer la modification et met à jour le professeur des créneaux de ce cours. Elle peut donc laisser un conflit à corriger dans les horaires.</p>
+<p>Un cours sans option est commun à toutes les options de sa classe. Sa portée peut être modifiée depuis la fiche de la classe tant qu’il ne possède ni créneau ni évaluation ; sinon le changement est refusé pour préserver l’historique.</p>
 <h3>Enregistrer ou soumettre les cotations</h3>
 <pre>{
   "coursId": 15,

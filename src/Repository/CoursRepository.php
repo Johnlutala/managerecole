@@ -22,6 +22,23 @@ class CoursRepository extends ServiceEntityRepository
     /**
      * @return Cours[]
      */
+    public function findAssignedToProfessor(Professeur $professeur): array
+    {
+        return $this->createQueryBuilder('cours')
+            ->leftJoin('cours.classe', 'classe')->addSelect('classe')
+            ->leftJoin('cours.option', 'opt')->addSelect('opt')
+            ->andWhere('cours.professeur = :professeur')
+            ->andWhere('(cours.deleted = false OR cours.deleted IS NULL)')
+            ->setParameter('professeur', $professeur)
+            ->orderBy('classe.nom', 'ASC')
+            ->addOrderBy('cours.nom', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return Cours[]
+     */
     public function findForEcole(
         Ecole $ecole,
         ?Classe $classe = null,

@@ -204,7 +204,7 @@
 
                             <div class="row g-4">
                                 <div class="col-lg-7">
-                                    <form id="course-assignment-form" method="post" action="{{ path('app_cours_assign') }}">
+                                    <form id="course-assignment-form" method="post" action="{{ path('app_cours_assign') }}" data-assignment-check="{{ path('app_cours_verify_assignments') }}" data-assignment-mode="single">
                                         <input type="hidden" name="_token" value="{{ csrf_token('assign_course') }}">
                                         <div class="row g-3">
                                             {# ÉCOLE #}
@@ -345,15 +345,17 @@
                                                             data-classe-nom="{{ cour.classe ? cour.classe.nom : '' }}"
                                                             data-cours-nom="{{ cour.nom }}"
                                                             data-professeur="{{ cour.professeur ? cour.professeur.nom ~ ' ' ~ cour.professeur.prenom : 'Non attribué' }}"
+                                                            data-professeur-id="{{ cour.professeur ? cour.professeur.id : '' }}"
                                                         >
-                                                            {{ cour.nom }}
+                                                            {{ cour.nom }}{% if not cour.option %} — commun à toutes les options{% endif %}
                                                         </option>
                                                     {% endfor %}
                                                 </select>
                                             </div>
 
                                         </div>
-
+                                        <div class="assignment-warning alert alert-warning d-none" role="status" aria-live="polite"></div>
+                                        <div class="assignment-conflict alert alert-warning d-none" role="status" aria-live="polite"></div>
                                     </form>
 
                                 </div>
@@ -510,6 +512,7 @@
                                             {{ form_row(form.option, {
                                                     'attr': {'id': 'cours_option'}
                                                 }) }}
+                                            <small class="form-text">Un cours commun concerne toutes les options de la classe.</small>
                                         </div>
 
                                         <div class="col-12">
@@ -690,7 +693,7 @@ if (coursFilters) {
 
                     availableCourseItems.forEach(function (item) {
                         const matchesClasse = classeId && item.dataset.classeId === classeId;
-                        const matchesOption = !optionId || item.dataset.optionId === optionId;
+                        const matchesOption = !optionId || !item.dataset.optionId || item.dataset.optionId === optionId;
                         const visible = Boolean(matchesClasse && matchesOption);
 
                         item.classList.toggle('d-none', !visible);
@@ -710,7 +713,7 @@ if (coursFilters) {
                     const ecoleId = this.value;
                     resetSelect(modalSection, 'Sélectionner une section');
                     resetSelect(modalClasse, 'Sélectionner une classe');
-                    resetSelect(modalOption, 'Sélectionner une option');
+                    resetSelect(modalOption, 'Cours commun à toutes les options');
 
                     modalSection.disabled = true;
                     modalClasse.disabled = true;
@@ -732,7 +735,7 @@ if (coursFilters) {
                 modalSection.addEventListener('change', function () {
                     const sectionId = this.value;
                     resetSelect(modalClasse, 'Sélectionner une classe');
-                    resetSelect(modalOption, 'Sélectionner une option');
+                    resetSelect(modalOption, 'Cours commun à toutes les options');
                     modalClasse.disabled = true;
                     modalOption.disabled = true;
                     updateAvailableCourses();
@@ -751,7 +754,7 @@ if (coursFilters) {
 
                 modalClasse.addEventListener('change', function () {
                     const classeId = this.value;
-                    resetSelect(modalOption, 'Sélectionner une option');
+                    resetSelect(modalOption, 'Cours commun à toutes les options');
                     modalOption.disabled = true;
                     updateAvailableCourses();
 
@@ -762,7 +765,7 @@ if (coursFilters) {
                     loadData(
                         '{{ path('app_cours_ajax_options', {'classe': '__ID__'}) }}'.replace('__ID__', classeId),
                         modalOption,
-                        'Sélectionner une option',
+                        'Cours commun à toutes les options',
                         'nom'
                     );
                 });
@@ -800,7 +803,7 @@ if (coursFilters) {
                                 await loadData(
                                     '{{ path('app_cours_ajax_options', {'classe': '__ID__'}) }}'.replace('__ID__', initialClasseId),
                                     modalOption,
-                                    'Sélectionner une option',
+                                    'Cours commun à toutes les options',
                                     'nom'
                                 );
                                 modalOption.value = initialOptionId;
@@ -1021,7 +1024,7 @@ function afficherRepartition() {
 
                         const matchesClasse = classeId && courseOption.dataset.classeId === classeId;
                         const matchesOption = optionId
-                            ? courseOption.dataset.optionId === optionId
+                            ? !courseOption.dataset.optionId || courseOption.dataset.optionId === optionId
                             : !courseOption.dataset.optionId;
 
                         courseOption.hidden = !(matchesClasse && matchesOption);
@@ -1162,5 +1165,6 @@ function afficherRepartition() {
         });
        
     </script>
+    <script src="{{ asset('js/course-assignment-check.js') }}" defer></script>
 
 {% endblock %}

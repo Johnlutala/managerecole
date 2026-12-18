@@ -287,7 +287,7 @@
     <div class="modal fade" id="addModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-fullscreen-xl-down modal-xl">
             <div class="modal-content">
-                <form method="post">
+                <form method="post" id="schedule-form" data-verify-url="{{ path('app_horaire_verify') }}">
                     <div class="modal-header">
                         <div>
                             <h5 class="modal-title">
@@ -357,6 +357,7 @@
                             </div>
                         </div>
 
+                        <div id="schedule-conflict" class="alert alert-danger d-none" role="alert" aria-live="polite"></div>
                         <div class="table-responsive">
                             <table class="table table-bordered align-middle">
                                 <thead class="table-light">
@@ -687,6 +688,40 @@
             modalClasse.addEventListener("change", refreshModalOptions);
             modalOption.addEventListener("change", refreshModalCourses);
             refreshModalSections();
+
+            const scheduleForm = document.getElementById("schedule-form");
+            const conflictAlert = document.getElementById("schedule-conflict");
+            const saveButton = scheduleForm.querySelector('button[type="submit"]');
+            let verification = 0;
+            async function verifySchedule() {
+                const current = ++verification;
+                saveButton.disabled = true;
+                conflictAlert.classList.add("d-none");
+                try {
+                    const response = await fetch(scheduleForm.dataset.verifyUrl, {
+                        method: "POST",
+                        body: new FormData(scheduleForm),
+                        headers: { "X-Requested-With": "XMLHttpRequest" },
+                    });
+                    const result = await response.json();
+                    if (current !== verification) return;
+                    if (!response.ok || result.message) {
+                        conflictAlert.textContent = result.message || "Impossible de vérifier l’horaire.";
+                        conflictAlert.classList.remove("d-none");
+                        return;
+                    }
+                    saveButton.disabled = false;
+                } catch (error) {
+                    if (current !== verification) return;
+                    conflictAlert.textContent = "Impossible de vérifier l’horaire. Réessayez.";
+                    conflictAlert.classList.remove("d-none");
+                }
+            }
+            scheduleForm.addEventListener("change", verifySchedule);
+            scheduleForm.addEventListener("submit", function (event) {
+                if (saveButton.disabled) event.preventDefault();
+            });
+            verifySchedule();
         });
     </script>
 {% endblock %}

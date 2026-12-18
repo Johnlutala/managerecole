@@ -3,12 +3,14 @@
 namespace App\Controller\ApiResource;
 
 use App\Entity\Classe;
+use App\Entity\Cours;
 use App\Entity\CreneauHoraire;
 use App\Entity\Eleve;
 use App\Entity\Presence;
 use App\Entity\Professeur;
 use App\Entity\User;
 use App\Repository\ClasseRepository;
+use App\Repository\CoursRepository;
 use App\Repository\CreneauHoraireRepository;
 use App\Repository\EleveRepository;
 use App\Repository\PresenceRepository;
@@ -128,33 +130,7 @@ final class MobileDashboardApiController extends AbstractApiController
             );
         }
 
-        $qb = $slots->createQueryBuilder('c')
-            ->join('c.horaire', 'h')
-            ->leftJoin('c.jour', 'j')
-            ->leftJoin('c.heure', 'he')
-            ->leftJoin('c.cours', 'co')
-            ->leftJoin('c.professeur', 'p')
-            ->andWhere('h.classe = :classe')
-            ->andWhere('h.ecole = :ecole')
-            ->setParameter('classe', $classe)
-            ->setParameter('ecole', $ecole);
-
-        if ($option !== null) {
-            // Élève d'une option : récupérer uniquement son horaire.
-            $qb->andWhere('h.option = :option')
-                ->setParameter('option', $option);
-        } else {
-
-            // Élève sans option : récupérer uniquement l'horaire
-            // général de sa classe, sans horaire d'option.
-            $qb->andWhere('h.option IS NULL');
-        }
-
-        $items = $qb
-            ->orderBy('j.ordre', 'ASC')
-            ->addOrderBy('he.id', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $items = $slots->findForStudent($classe, $ecole, $option);
 
         return $this->success(
             [
@@ -173,7 +149,8 @@ final class MobileDashboardApiController extends AbstractApiController
     #[Route('/professeur/tableau-de-bord', name: 'api_mobile_teacher_dashboard', methods: ['GET'])]
     public function teacherDashboard(
         Request $request,
-        CreneauHoraireRepository $slots
+        CreneauHoraireRepository $slots,
+        CoursRepository $courses
     ): JsonResponse {
         $auth = $this->checkAuthentication($request);
         if (!$auth['status'])
@@ -193,7 +170,15 @@ final class MobileDashboardApiController extends AbstractApiController
                 Response::HTTP_FORBIDDEN
             );
 
-        $items = $slots->findBy(['professeur' => $prof], ['id' => 'ASC']);
+        $items = $slots->createQueryBuilder('c')
+            ->leftJoin('c.cours', 'cours')
+            ->andWhere('c.professeur = :professeur OR (c.professeur IS NULL AND cours.professeur = :professeur AND (cours.deleted = false OR cours.deleted IS NULL))')
+            ->setParameter('professeur', $prof)
+            ->orderBy('c.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $assignedCourses = $courses->findAssignedToProfessor($prof);
         return $this->success(
             [
                 'professeur' => [
@@ -220,7 +205,19 @@ final class MobileDashboardApiController extends AbstractApiController
                     'section' => $prof->getSection()?->getNom(),
                     'anneeScolaire' => $prof->getAnneeScolaire()?->getLibelle(),
                 ],
-                'chargeHoraire' => array_map(fn(CreneauHoraire $c) => $this->slot($c), $items)
+                'coursAttribues' => array_map(static fn(Cours $cours): array => [
+                    'id' => $cours->getId(),
+                    'nom' => $cours->getNom(),
+                    'classe' => $cours->getClasse() ? [
+                        'id' => $cours->getClasse()->getId(),
+                        'nom' => $cours->getClasse()->getNom(),
+                    ] : null,
+                    'option' => $cours->getOption() ? [
+                        'id' => $cours->getOption()->getId(),
+                        'nom' => $cours->getOption()->getNom(),
+                    ] : null,
+                ], $assignedCourses),
+                'chargeHoraire' => array_map(fn(CreneauHoraire $c) => $this->slot($c, $prof), $items)
             ],
             'Tableau professeur'
         );
@@ -361,9 +358,9 @@ final class MobileDashboardApiController extends AbstractApiController
     }
 
 
-    private function slot(CreneauHoraire $c): array
+    private function slot(CreneauHoraire $c, ?Professeur $fallbackProfesseur = null): array
     {
-        $professeur = $c->getProfesseur();
+        $professeur = $c->getProfesseur() ?? $fallbackProfesseur;
 
         return [
             'id' => $c->getId(),

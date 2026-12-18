@@ -47,7 +47,7 @@ final class CoursType extends AbstractType
                 'class' => Option::class,
                 'required' => false,
                 'label' => 'Option',
-                'placeholder' => 'Sélectionner une option',
+                'placeholder' => 'Cours commun à toutes les options',
                 'choice_label' => 'nom',
             ])
 

@@ -137,7 +137,9 @@ final class MobileWorkflowApiController extends AbstractApiController
     #[Route('/professeur/cotations', name: 'api_mobile_teacher_grades', methods: ['GET'])]
     public function teacherGrades(
         Request $request,
-        CoursRepository $courses
+        CoursRepository $courses,
+        ConfigurationFicheCotationRepository $ficheConfigurations,
+        AutorisationCotationRepository $authorizations
     ): JsonResponse {
         $auth = $this->checkAuthentication($request);
 
@@ -166,24 +168,22 @@ final class MobileWorkflowApiController extends AbstractApiController
 
         $limit = min(200, max(1, $request->query->getInt('limit', 100)));
 
-        // 1. Récupérer tous les cours attribués au professeur.
-        // Cette requête fonctionne même si aucune cotation n'existe.
-        $assignedCourses = $courses->createQueryBuilder('cours')
-            ->leftJoin('cours.classe', 'classe')
-            ->addSelect('classe')
-            ->leftJoin('cours.option', 'opt')
-            ->addSelect('opt')
-            ->andWhere('cours.professeur = :professeur')
-            ->setParameter('professeur', $professeur)
-            ->orderBy('classe.nom', 'ASC')
-            ->addOrderBy('cours.nom', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $assignedCourses = $courses->findAssignedToProfessor($professeur);
+        $authorizationsByStructure = [];
+        $authorizationsByCourse = [];
+        foreach ($assignedCourses as $course) {
+            $school = $course->getClasse()?->getEcole();
+            $fiche = $school === null
+                ? null
+                : $ficheConfigurations->findOneBy(['ecole' => $school]);
+            $structure = $fiche?->getStructure();
+            if ($structure === null) {
+                continue;
+            }
 
-        $assignedCourses = array_values(array_filter(
-            $assignedCourses,
-            static fn(Cours $cours): bool => !$cours->isDeleted()
-        ));
+            $authorizationsByStructure[$structure] ??= $authorizations->autorisationsPourStructure($structure);
+            $authorizationsByCourse[$course->getId()] = $authorizationsByStructure[$structure];
+        }
 
         // 2. Récupérer les cotations déjà enregistrées.
         $notes = $this->em->getRepository(Note::class)
@@ -230,36 +230,43 @@ final class MobileWorkflowApiController extends AbstractApiController
 
             // Cotations déjà enregistrées.
             'cotations' => array_map(
-                static fn(Note $note): array => [
-                    'id' => $note->getId(),
-                    'cote' => $note->getCote(),
-                    'observation' => $note->getObservation(),
-                    'statut' => $note->getStatut(),
-                    'dateSoumission' => $note->getDateSoumission()?->format(DATE_ATOM),
+                static function (Note $note) use ($authorizationsByCourse): array {
+                    $evaluation = $note->getEvaluation();
+                    $courseId = $evaluation?->getCours()?->getId() ?? 0;
+                    $periodName = trim((string) $evaluation?->getNom());
 
-                    'eleve' => [
-                        'id' => $note->getEleve()?->getId(),
-                        'matricule' => $note->getEleve()?->getMatricule(),
-                        'nom' => trim(implode(' ', array_filter([
-                            $note->getEleve()?->getNom(),
-                            $note->getEleve()?->getPostnom(),
-                            $note->getEleve()?->getPrenom(),
-                        ]))),
-                    ],
+                    return [
+                        'id' => $note->getId(),
+                        'cote' => $note->getCote(),
+                        'observation' => $note->getObservation(),
+                        'statut' => $note->getStatut(),
+                        'dateSoumission' => $note->getDateSoumission()?->format(DATE_ATOM),
 
-                    'cours' => [
-                        'id' => $note->getEvaluation()?->getCours()?->getId(),
-                        'nom' => $note->getEvaluation()?->getCours()?->getNom(),
-                        'classe' => $note->getEvaluation()?->getCours()?->getClasse()?->getNom(),
-                    ],
+                        'eleve' => [
+                            'id' => $note->getEleve()?->getId(),
+                            'matricule' => $note->getEleve()?->getMatricule(),
+                            'nom' => trim(implode(' ', array_filter([
+                                $note->getEleve()?->getNom(),
+                                $note->getEleve()?->getPostnom(),
+                                $note->getEleve()?->getPrenom(),
+                            ]))),
+                        ],
 
-                    'evaluation' => [
-                        'id' => $note->getEvaluation()?->getId(),
-                        'nom' => $note->getEvaluation()?->getNom(),
-                        'bareme' => $note->getEvaluation()?->getBareme(),
-                        'date' => $note->getEvaluation()?->getDateEvaluation()?->format('Y-m-d'),
-                    ],
-                ],
+                        'cours' => [
+                            'id' => $courseId,
+                            'nom' => $evaluation?->getCours()?->getNom(),
+                            'classe' => $evaluation?->getCours()?->getClasse()?->getNom(),
+                        ],
+
+                        'evaluation' => [
+                            'id' => $evaluation?->getId(),
+                            'nom' => $evaluation?->getNom(),
+                            'bareme' => $evaluation?->getBareme(),
+                            'date' => $evaluation?->getDateEvaluation()?->format('Y-m-d'),
+                            'autorisee' => $authorizationsByCourse[$courseId][$periodName] ?? false,
+                        ],
+                    ];
+                },
                 $notes
             ),
         ], 'Cotations professeur');
@@ -1088,23 +1095,7 @@ final class MobileWorkflowApiController extends AbstractApiController
             return [];
         }
 
-        $queryBuilder = $slots->createQueryBuilder('slot')
-            ->addSelect('horaire', 'jour', 'heure', 'cours', 'professeur')
-            ->innerJoin('slot.horaire', 'horaire')
-            ->innerJoin('slot.jour', 'jour')
-            ->innerJoin('slot.heure', 'heure')
-            ->leftJoin('slot.cours', 'cours')
-            ->leftJoin('slot.professeur', 'professeur')
-            ->andWhere('horaire.classe = :classe')
-            ->andWhere('horaire.ecole = :ecole')
-            ->setParameter('classe', $classe)
-            ->setParameter('ecole', $ecole);
-        if ($eleve->getOption() !== null) {
-            $queryBuilder->andWhere('horaire.option = :option')->setParameter('option', $eleve->getOption());
-        } else {
-            $queryBuilder->andWhere('horaire.option IS NULL');
-        }
-        $items = $queryBuilder->orderBy('jour.ordre', 'ASC')->addOrderBy('heure.ordre', 'ASC')->getQuery()->getResult();
+        $items = $slots->findForStudent($classe, $ecole, $eleve->getOption());
 
         return array_map(static fn($slot): array => [
             'jour' => $slot->getJour()?->getNom(),
