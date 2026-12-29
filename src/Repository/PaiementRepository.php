@@ -2,7 +2,46 @@
 namespace App\Repository;
 use App\Entity\InscriptionEleve; use App\Entity\Paiement; use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository; use Doctrine\Persistence\ManagerRegistry;
 use App\Service\ChangeService;
+use App\Entity\Ecole;
+use App\Entity\Eleve;
 class PaiementRepository extends ServiceEntityRepository { public function __construct(ManagerRegistry $r){parent::__construct($r,Paiement::class);}
+
+    /**
+     * @param Eleve[] $eleves
+     * @param InscriptionEleve[] $inscriptions
+     * @return Paiement[]
+     */
+    public function validesPourEleves(Ecole $ecole, array $eleves, array $inscriptions): array
+    {
+        if ($eleves === [] && $inscriptions === []) {
+            return [];
+        }
+
+        $queryBuilder = $this->createQueryBuilder('p')
+            ->addSelect('frais', 'eleve', 'inscription')
+            ->join('p.frais', 'frais')
+            ->leftJoin('p.eleve', 'eleve')
+            ->leftJoin('p.inscription', 'inscription')
+            ->andWhere('p.ecole = :ecole')
+            ->andWhere('p.statut = :statut')
+            ->setParameter('ecole', $ecole)
+            ->setParameter('statut', 'valide')
+            ->orderBy('p.payeLe', 'ASC')
+            ->addOrderBy('p.id', 'ASC');
+
+        $targets = [];
+        if ($eleves !== []) {
+            $targets[] = 'p.eleve IN (:eleves)';
+            $queryBuilder->setParameter('eleves', $eleves);
+        }
+        if ($inscriptions !== []) {
+            $targets[] = 'p.inscription IN (:inscriptions)';
+            $queryBuilder->setParameter('inscriptions', $inscriptions);
+        }
+        $queryBuilder->andWhere('('.implode(' OR ', $targets).')');
+
+        return $queryBuilder->getQuery()->getResult();
+    }
 
     public function totalInscription(InscriptionEleve $inscription, \App\Entity\FraisScolaire $frais): string
     {

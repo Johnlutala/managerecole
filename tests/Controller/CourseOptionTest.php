@@ -35,6 +35,7 @@ use App\Service\JwtTokenService;
 use Doctrine\Deprecations\Deprecation;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class CourseOptionTest extends WebTestCase
@@ -172,6 +173,15 @@ final class CourseOptionTest extends WebTestCase
 
             $crawler = $client->request('GET', '/cours?ecole='.$school->getId().'&section='.$section->getId().'&classe='.$class->getId().'&add=1');
             self::assertResponseIsSuccessful();
+            $courseRows = $crawler->filter('.cours-table-row');
+            self::assertGreaterThan(0, $courseRows->count());
+            $displayedCourses = [];
+            foreach ($courseRows as $row) {
+                $cells = (new Crawler($row))->filter('td');
+                $displayedCourses[trim($cells->eq(0)->text())] = trim($cells->eq(1)->text());
+            }
+            self::assertSame('-', $displayedCourses['Français']);
+            self::assertSame('Sciences', $displayedCourses['Physique']);
             $assignmentToken = $crawler->filter('#course-assignment-form input[name="_token"]')->attr('value');
             $newCourse['nom'] = 'Dessin';
             $newCourse['option'] = '';

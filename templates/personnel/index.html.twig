@@ -1,163 +1,366 @@
+
 {% extends 'base.html.twig' %}
 
 {% block title %}Espace personnel{% endblock %}
 
 {% block body %}
-	<div class="wrapper">
-		<div class="content-page">
-			<div class="container-fluid">
-				{% for type, messages in app.flashes %}
-					{% for message in messages %}
-						<div class="alert alert-{{ type in ['success', 'danger', 'warning'] ? type : 'info' }}">{{ message }}</div>
-					{% endfor %}
-				{% endfor %}
-				
-				<div class="page-title-head d-flex align-items-center justify-content-between mb-3">
-					<div>
-						<h4 class="fs-xl fw-bold m-0">Espace personnel</h4>
-						<p class="text-muted mb-0">
-							{{ admin ? 'Tout le personnel, toutes écoles confondues.' : 'Le personnel de votre école.' }}
-						</p>
-					</div>
+    <div class="wrapper">
+        <div class="content-page">
+            <div class="container-fluid">
 
-					<div class="d-flex align-items-center gap-2">
-						{% if admin %}
-							<a href="{{ path('app_personnel_fonctions') }}" class="btn btn-outline-secondary">
-								<i class="ti ti-id-badge-2 me-1"></i>Fonctions
-							</a>
-						{% endif %}
-
-						<a href="{{ path('app_personnel_new') }}" class="btn btn-primary">
-							<i class="ti ti-plus me-1"></i>Nouveau
-						</a>
-					</div>
-				</div>
-
-				
-<div class="card mb-3">
-    <div class="card-header border-light">
-        <form method="get"
-              action="{{ path('app_personnel_index') }}"
-              class="d-flex align-items-center gap-2 flex-nowrap">
-
-            <div class="app-search flex-grow-1" style="min-width: 220px;">
-                <input
-                    data-table-search
-                    type="search"
-                    name="q"
-                    value="{{ filtres.q }}"
-                    class="form-control"
-                    placeholder="Matricule, nom, téléphone, e-mail"
-                >
-                <i data-lucide="search" class="app-search-icon text-muted"></i>
-            </div>
-
-            {% if admin %}
-                <select class="form-select" style="width: 180px; flex-shrink: 0;" name="ecole">
-                    <option value="">Toutes les écoles</option>
-                    {% for e in ecoles %}
-                        <option value="{{ e.id }}" {{ filtres.ecole == e.id ? 'selected' : '' }}>
-                            {{ e.nom }}
-                        </option>
+                {# Notifications #}
+                {% for type, messages in app.flashes %}
+                    {% for message in messages %}
+                        <div class="alert alert-{{ type in ['success', 'danger', 'warning'] ? type : 'info' }} alert-dismissible fade show">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
                     {% endfor %}
-                </select>
-            {% endif %}
-
-            <select class="form-select" style="width: 180px; flex-shrink: 0;" name="fonction">
-                <option value="">Toutes les fonctions</option>
-                {% for f in fonctions %}
-                    <option value="{{ f.id }}" {{ filtres.fonction == f.id ? 'selected' : '' }}>
-                        {{ f.nom }}
-                    </option>
                 {% endfor %}
-             </select>
 
-            <select class="form-select" style="width: 140px; flex-shrink: 0;" name="statut">
-                <option value="">Tous les statuts</option>
-                <option value="1" {{ filtres.statut == '1' ? 'selected' : '' }}>Actif</option>
-                <option value="0" {{ filtres.statut == '0' ? 'selected' : '' }}>Inactif</option>
-            </select>
+                {# En-tête de page #}
+                <div class="page-title-head d-flex align-items-center justify-content-between mb-3">
+                    <div>
+                        <h4 class="fs-xl fw-bold mb-0">Espace personnel</h4>
+                        <p class="text-muted mb-0">
+                            {{ admin
+                            ? 'Le personnel et les enseignants, toutes écoles confondues.'
+                            : 'Le personnel et les enseignants de votre école.'
+                        }}
+                        </p>
+                    </div>
 
-            <button class="btn btn-light flex-shrink-0" type="submit">
-                Filtrer
-            </button>
-        </form>
+                    {% if admin %}
+                        <a href="{{ path('app_personnel_fonctions') }}" class="btn btn-outline-secondary">
+                            <i class="ti ti-id-badge-2 me-1"></i> Fonctions
+                        </a>
+                    {% endif %}
+                </div>
+
+                <div data-table data-table-rows-per-page="8" class="card shadow-sm border-0 overflow-hidden">
+                    <div class="card-header border-light">
+                        <form method="get" action="{{ path('app_personnel_index') }}" class="row g-2 align-items-center">
+                            <div class="col-12 col-xl">
+                                <div class="app-search">
+                                    <input
+                                        data-table-search
+                                        type="search"
+                                        name="q"
+                                        value="{{ filtres.q }}"
+                                        class="form-control"
+                                        placeholder="Matricule, nom, téléphone, e-mail"
+                                    >
+                                    <i data-lucide="search" class="app-search-icon text-muted"></i>
+                                </div>
+                            </div>
+                            {% if admin %}
+                                <div class="col-6 col-md-2">
+                                    <select name="ecole" class="form-select">
+                                        <option value="">Toutes les écoles</option>
+                                        {% for e in ecoles %}
+                                            <option value="{{ e.id }}" {{ filtres.ecole == e.id ? 'selected' : '' }}>{{ e.nom }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            <div class="col-6 col-md-2">
+                                <select name="fonction" class="form-select">
+                                    <option value="">Toutes les fonctions</option>
+                                    <option value="enseignant" {{ filtres.fonction == 'enseignant' ? 'selected' : '' }}>Enseignants</option>
+                                    {% for f in fonctions %}
+                                        <option value="{{ f.id }}" {{ filtres.fonction == f.id ? 'selected' : '' }}>{{ f.nom }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <select name="statut" class="form-select">
+                                    <option value="">Tous les statuts</option>
+                                    <option value="1" {{ filtres.statut == '1' ? 'selected' : '' }}>Actif</option>
+                                    <option value="0" {{ filtres.statut == '0' ? 'selected' : '' }}>Inactif</option>
+                                </select>
+                            </div>
+                            <div class="col-auto">
+                                <button type="submit" class="btn btn-light"><i class="ti ti-filter me-1"></i>Filtrer</button>
+                            </div>
+                            <div class="col-auto ms-auto">
+                                <a href="{{ path('app_personnel_new') }}" class="btn btn-primary">
+                                    <i class="ti ti-plus me-1"></i>Nouveau
+                                </a>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table
+                            id="personnel-table"
+                            class="table table-hover table-centered align-middle w-100 mb-0"
+                        >
+
+                            <thead class="bg-light">
+                                <tr class="text-uppercase fs-xxs">
+                                    <th>Matricule</th>
+                                    <th>Personnel</th>
+                                    <th>Fonction</th>
+                                    <th>École</th>
+                                    <th>Contact</th>
+                                    <th>Compte</th>
+                                    <th class="text-center">Actions</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {% for membre in personnels %}
+
+                                    {% set p = membre.personnel %}
+                                    {% set professeur = membre.professeur %}
+                                    {% set compte = p ? p.user : professeur.user %}
+                                    {% set nom = p
+                    ? p.nomComplet
+                    : (professeur.nom ~ ' ' ~ (professeur.postnom ?: '') ~ ' ' ~ professeur.prenom)|trim
+                %}
+                                    {% set matricule = p ? p.matricule : professeur.matricule %}
+
+                                    <tr>
+
+                                        {# Matricule #}
+                                        <td>
+                                            <span class="fw-semibold text-primary">
+                                                {{ matricule }}
+                                            </span>
+                                        </td>
+
+                                        {# Identité #}
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+
+                                                <div class="avatar-sm">
+                                                    <span class="avatar-title rounded-circle bg-primary-subtle text-primary fw-semibold">
+                                                        {{ nom|first|upper }}
+                                                    </span>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="mb-0 fw-semibold">{{ nom }}</h6>
+
+                                                    <small class="text-muted">
+                                                        {{ professeur ? 'Enseignant' : 'Personnel administratif' }}
+                                                    </small>
+                                                </div>
+
+                                            </div>
+                                        </td>
+
+                                        {# Fonction #}
+                                        <td>
+                                            {% if p %}
+                                                <span class="badge badge-soft-primary">
+                                                    {{ p.fonction.nom }}
+                                                </span>
+                                            {% else %}
+                                                <span class="badge badge-soft-info">
+                                                    Enseignant
+                                                </span>
+                                            {% endif %}
+                                        </td>
+
+                                        {# École #}
+                                        <td>
+                                            <span class="text-body">
+                                                {{ p
+                                ? (p.ecole ? p.ecole.nom : 'Toutes les écoles')
+                                : (professeur.ecole ? professeur.ecole.nom : '—')
+                            }}
+                                            </span>
+                                        </td>
+
+                                        {# Contact #}
+                                        <td>
+                                            <span class="text-muted">
+                                                {{ p ? (p.telephone ?: '—') : (professeur.phone ?: '—') }}
+                                            </span>
+                                        </td>
+
+                                        {# Compte utilisateur #}
+                                        <td>
+                                            {% if compte %}
+                                                {% if compte.enabled %}
+                                                    <span class="badge badge-soft-success">
+                                                        <i class="ti ti-check me-1"></i>Actif
+                                                    </span>
+                                                {% else %}
+                                                    <span class="badge badge-soft-danger">
+                                                        <i class="ti ti-lock me-1"></i>Fermé
+                                                    </span>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="badge badge-soft-warning">
+                                                    Sans compte
+                                                </span>
+                                            {% endif %}
+                                        </td>
+
+                                        {# Actions #}
+                                        <td>
+                                            <div class="d-flex justify-content-center align-items-center gap-1">
+
+                                                {% if p %}
+
+                                                    {% if is_granted('PERSONNEL_VOIR', p) %}
+                                                        <a
+                                                            href="{{ path('app_personnel_show', {id: p.id}) }}"
+                                                            class="btn btn-light btn-sm rounded-circle"
+                                                            title="Voir le détail"
+                                                            aria-label="Voir le détail de {{ p.nomComplet }}"
+                                                        >
+                                                            <i class="ti ti-eye"></i>
+                                                        </a>
+                                                    {% endif %}
+
+                                                    {% if is_granted('PERSONNEL_MODIFIER', p) %}
+                                                        <a
+                                                            href="{{ path('app_personnel_edit', {id: p.id}) }}"
+                                                            class="btn btn-light btn-sm rounded-circle"
+                                                            title="Modifier"
+                                                        >
+                                                            <i class="ti ti-edit"></i>
+                                                        </a>
+                                                    {% endif %}
+
+                                                    {% if admin %}
+
+                                                        {% if not p.user %}
+
+                                                            <form
+                                                                method="post"
+                                                                action="{{ path('app_personnel_create_account', {id: p.id}) }}"
+                                                                onsubmit="return confirm('Créer le compte et envoyer les identifiants par e-mail ?');"
+                                                            >
+
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value="{{ csrf_token('personnel_account_' ~ p.id) }}"
+                                                                >
+
+                                                                <button
+                                                                    type="submit"
+                                                                    class="btn btn-light btn-sm rounded-circle"
+                                                                    title="Créer le compte"
+                                                                >
+                                                                    <i class="ti ti-key"></i>
+                                                                </button>
+                                                            </form>
+
+                                                        {% else %}
+
+                                                            <form
+                                                                method="post"
+                                                                action="{{ path('app_personnel_toggle_account', {id: p.id}) }}"
+                                                                onsubmit="return confirm('{{ p.user.enabled ? 'Fermer' : 'Rouvrir' }} ce compte ?');"
+                                                            >
+
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value="{{ csrf_token('personnel_toggle_' ~ p.id) }}"
+                                                                >
+
+                                                                <button
+                                                                    type="submit"
+                                                                    class="btn btn-light btn-sm rounded-circle"
+                                                                    title="{{ p.user.enabled ? 'Fermer le compte' : 'Rouvrir le compte' }}"
+                                                                >
+                                                                    <i class="ti {{ p.user.enabled ? 'ti-lock' : 'ti-lock-open' }}"></i>
+                                                                </button>
+                                                            </form>
+
+                                                        {% endif %}
+
+                                                    {% endif %}
+
+                                                    {% if is_granted('PERSONNEL_SUPPRIMER', p) %}
+                                                        <form
+                                                            method="post"
+                                                            action="{{ path('app_personnel_delete', {id: p.id}) }}"
+                                                            onsubmit="return confirm('Supprimer ce membre du personnel ? Son compte sera fermé.');"
+                                                        >
+
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value="{{ csrf_token('personnel_delete_' ~ p.id) }}"
+                                                            >
+
+                                                            <button
+                                                                type="submit"
+                                                                class="btn btn-light btn-sm rounded-circle text-danger"
+                                                                title="Supprimer"
+                                                            >
+                                                                <i class="ti ti-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    {% endif %}
+
+                                                {% else %}
+
+                                                    <a
+                                                        href="{{ path('app_professeur_show', {id: professeur.id}) }}"
+                                                        class="btn btn-light btn-sm rounded-circle"
+                                                        title="Consulter"
+                                                    >
+                                                        <i class="ti ti-eye"></i>
+                                                    </a>
+
+                                                    <a
+                                                        href="{{ path('app_professeur_edit', {id: professeur.id}) }}"
+                                                        class="btn btn-light btn-sm rounded-circle"
+                                                        title="Modifier"
+                                                    >
+                                                        <i class="ti ti-edit"></i>
+                                                    </a>
+
+                                                {% endif %}
+
+                                            </div>
+                                        </td>
+
+                                    </tr>
+
+                                {% else %}
+
+                                    <tr>
+                                        <td colspan="7" class="text-center py-5">
+
+                                            <div class="mb-2">
+                                                <i class="ti ti-users fs-1 text-muted"></i>
+                                            </div>
+
+                                            <h6 class="text-muted mb-1">
+                                                Aucun membre trouvé
+                                            </h6>
+
+                                            <small class="text-muted">
+                                                Aucun personnel ou enseignant ne correspond aux critères de recherche.
+                                            </small>
+
+                                        </td>
+                                    </tr>
+
+                                {% endfor %}
+                            </tbody>
+
+                        </table>
+                    </div>
+
+
+                    <div class="card-footer border-0 d-flex justify-content-between align-items-center">
+                        <div data-table-pagination-info></div>
+                        <div data-table-pagination></div>
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
     </div>
-</div>
-
-
-
-				<div class="table-responsive">
-					<table class="table table-custom table-centered table-hover w-100 mb-0">
-						<thead class="bg-light bg-opacity-25 thead-sm">
-							<tr class="text-uppercase fs-xxs">
-								<th>Matricule</th>
-								<th>Nom complet</th>
-								<th>Fonction</th>
-								<th>École</th>
-								<th>Téléphone</th>
-								<th>Compte</th>
-								<th>Statut</th>
-								<th class="text-center">Actions</th>
-							</tr>
-						</thead>
-						<tbody>
-							{% for p in personnels %}
-								<tr>
-									<td>{{ p.matricule }}</td>
-									<td>{{ p.nomComplet }}</td>
-									<td><span class="badge badge-soft-primary">{{ p.fonction.nom }}</span></td>
-									<td>{{ p.ecole ? p.ecole.nom : 'Toutes les écoles' }}</td>
-									<td>{{ p.telephone ?: '—' }}</td>
-									<td>
-										{% if p.user %}
-											<span class="badge {{ p.user.enabled ? 'badge-soft-success' : 'badge-soft-secondary' }}">{{ p.user.enabled ? 'Actif' : 'Fermé' }}</span>
-										{% else %}
-											<span class="badge badge-soft-warning">Aucun compte</span>
-										{% endif %}
-									</td>
-									<td>
-										<span class="badge {{ p.enabled ? 'badge-soft-success' : 'badge-soft-danger' }}">{{ p.enabled ? 'Actif' : 'Inactif' }}</span>
-									</td>
-									<td>
-										<div class="d-flex justify-content-center gap-1">
-											{% if is_granted('PERSONNEL_MODIFIER', p) %}
-												<a href="{{ path('app_personnel_edit', {id: p.id}) }}" class="btn btn-default btn-icon btn-sm rounded-circle" title="Modifier"><i class="ti ti-edit fs-lg"></i></a>
-											{% endif %}
-											{% if admin %}
-												{% if not p.user %}
-													<form method="post" action="{{ path('app_personnel_create_account', {id: p.id}) }}" onsubmit="return confirm('Créer le compte de connexion et envoyer les identifiants par e-mail ?');">
-														<input type="hidden" name="_token" value="{{ csrf_token('personnel_account_' ~ p.id) }}">
-														<button class="btn btn-default btn-icon btn-sm rounded-circle" title="Créer le compte"><i class="ti ti-key fs-lg"></i></button>
-													</form>
-												{% else %}
-													<form method="post" action="{{ path('app_personnel_toggle_account', {id: p.id}) }}" onsubmit="return confirm('{{ p.user.enabled ? 'Fermer' : 'Rouvrir' }} ce compte ?');">
-														<input type="hidden" name="_token" value="{{ csrf_token('personnel_toggle_' ~ p.id) }}">
-														<button class="btn btn-default btn-icon btn-sm rounded-circle" title="{{ p.user.enabled ? 'Fermer le compte' : 'Rouvrir le compte' }}"><i class="ti {{ p.user.enabled ? 'ti-lock' : 'ti-lock-open' }} fs-lg"></i></button>
-													</form>
-												{% endif %}
-											{% endif %}
-											{% if is_granted('PERSONNEL_SUPPRIMER', p) %}
-												<form method="post" action="{{ path('app_personnel_delete', {id: p.id}) }}" onsubmit="return confirm('Supprimer ce membre du personnel ? Son compte sera fermé.');">
-													<input type="hidden" name="_token" value="{{ csrf_token('personnel_delete_' ~ p.id) }}">
-													<button class="btn btn-default btn-icon btn-sm rounded-circle text-danger" title="Supprimer"><i class="ti ti-trash fs-lg"></i></button>
-												</form>
-											{% endif %}
-										</div>
-									</td>
-								</tr>
-							{% else %}
-								<tr><td colspan="8" class="text-center py-5 text-muted">Aucun membre du personnel trouvé.</td></tr>
-							{% endfor %}
-						</tbody>
-					</table>
-				</div>
-				<div class="card-footer border-0 d-flex justify-content-between">
-					<div data-table-pagination-info></div>
-					<div data-table-pagination></div>
-				</div>
-			</div>
-		</div>
-	</div>
-	</div>
 {% endblock %}

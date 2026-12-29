@@ -1,0 +1,149 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Suivi des élèves{% endblock %}
+
+{% block body %}
+    <div class="wrapper">
+        <div class="content-page">
+            <div class="container-fluid">
+                <div class="page-title-head d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fs-xl fw-bold m-0">Suivi et contrôle des élèves</h4>
+                        <p class="text-muted mb-0">{{ school ? school.nom : 'Aucune école configurée' }} · {{ monthLabel }}</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-primary" href="{{ path('app_presence_index') }}">Saisir les présences</a>
+                        <a class="btn btn-outline-primary" href="{{ path('app_finance_index', {ecole: school ? school.id : '', vue: 'agent'}) }}">Paiements élèves</a>
+                    </div>
+                </div>
+
+                <form method="get" class="card card-body mb-4">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label" for="student-school">École</label>
+                            <select class="form-select" id="student-school" name="ecole">
+                                {% for item in schools %}
+                                    <option value="{{ item.id }}" {{ school and item.id == school.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="student-class">Classe</label>
+                            <select class="form-select" id="student-class" name="classe">
+                                <option value="">Toutes les classes</option>
+                                {% for item in classes %}
+                                    <option value="{{ item.id }}" {{ selectedClass and item.id == selectedClass.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="student-month">Mois</label>
+                            <input class="form-control" id="student-month" type="month" name="mois" value="{{ month }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="student-id">Élève pour le détail des frais</label>
+                            <select class="form-select" id="student-id" name="eleve">
+                                <option value="">Choisir un élève</option>
+                                {% for student in students %}
+                                    <option value="{{ student.id }}" {{ selectedStudent and selectedStudent.id == student.id ? 'selected' : '' }}>
+                                        {{ student.nom }} {{ student.postnom }} {{ student.prenom }} · {{ student.matricule }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12 text-end">
+                            <button class="btn btn-primary" type="submit">Afficher le suivi</button>
+                        </div>
+                    </div>
+                    <small class="text-muted mt-2">Le mois en cours s’arrête à aujourd’hui ; les mois précédents affichent toutes leurs dates. + présent, - absent, · non renseigné.</small>
+                </form>
+
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Présences quotidiennes des élèves</h5>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-custom table-centered mb-0">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="text-nowrap">Élève</th>
+                                    <th>Classe</th>
+                                    {% for day in days %}<th class="text-center">{{ day|date('d') }}</th>{% endfor %}
+                                    <th>Présences</th>
+                                    <th>Absences</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for student in students %}
+                                    {% set presentCount = 0 %}
+                                    {% set absentCount = 0 %}
+                                    <tr>
+                                        <th class="text-nowrap">{{ student.nom }} {{ student.postnom }} {{ student.prenom }}</th>
+                                        <td class="text-nowrap">{{ student.classe ? student.classe.nom : '—' }}</td>
+                                        {% for day in days %}
+                                            {% set record = studentAttendance[student.id][day|date('Y-m-d')] ?? null %}
+                                            {% set present = record and record.statut in ['present', 'retard'] %}
+                                            {% if record %}
+                                                {% if present %}{% set presentCount = presentCount + 1 %}{% else %}{% set absentCount = absentCount + 1 %}{% endif %}
+                                            {% endif %}
+                                            <td class="text-center" title="{{ record ? record.statut : 'Non renseigné' }}">
+                                                {% if record %}
+                                                    <span class="{{ present ? 'text-success fw-bold' : 'text-danger fw-bold' }}">{{ present ? '+' : '-' }}</span>
+                                                {% else %}
+                                                    <span class="text-muted">·</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endfor %}
+                                        <td class="text-success">{{ presentCount }}</td>
+                                        <td class="text-danger">{{ absentCount }}</td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="{{ days|length + 4 }}" class="text-center text-muted py-4">Aucun élève actif ne correspond à ces filtres.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {% if selectedStudent %}
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0">Situation des frais — {{ selectedStudent.nom }} {{ selectedStudent.postnom }} {{ selectedStudent.prenom }}</h5>
+                            <small class="text-muted">Chaque paiement validé est affecté successivement aux tranches configurées dans Finance.</small>
+                        </div>
+                        <div class="card-body">
+                            {% for item in fraisEleve %}
+                                <div class="border rounded p-3 mb-3">
+                                    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+                                        <strong>{{ item.fee.libelle }} <span class="text-muted">({{ item.fee.categorie }})</span></strong>
+                                        <span>{{ item.fee.montant|number_format(2, '.', ',') }} {{ item.fee.devise }} · Payé au total : {{ (item.paye / 100)|number_format(2, '.', ',') }} {{ item.fee.devise }}</span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered mb-0">
+                                            <thead class="bg-light"><tr><th>Tranche / frais</th><th>Montant prévu</th><th>Payé</th><th>Reste</th><th>État</th></tr></thead>
+                                            <tbody>
+                                                {% for tranche in item.allocations %}
+                                                    <tr>
+                                                        <td>{{ tranche.libelle }}</td>
+                                                        <td>{{ (tranche.montant / 100)|number_format(2, '.', ',') }} {{ item.fee.devise }}</td>
+                                                        <td class="text-success">{{ (tranche.paye / 100)|number_format(2, '.', ',') }} {{ item.fee.devise }}</td>
+                                                        <td class="{{ tranche.reste > 0 ? 'text-danger' : 'text-success' }}">{{ (tranche.reste / 100)|number_format(2, '.', ',') }} {{ item.fee.devise }}</td>
+                                                        <td>{{ tranche.reste == 0 ? 'Payée' : (tranche.paye > 0 ? 'Partiellement payée' : 'Non payée') }}</td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <p class="text-muted mb-0">Aucun frais actif n’est configuré pour cette école.</p>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="alert alert-info">Sélectionnez un élève pour consulter le détail des frais, des tranches et des paiements.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endblock %}

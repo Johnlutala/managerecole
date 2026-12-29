@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\AutorisationPaie;
 use App\Entity\Ecole;
+use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -24,7 +25,7 @@ class AutorisationPaieRepository extends ServiceEntityRepository
      * @param Ecole[]|null $portee null = toutes les écoles
      * @return AutorisationPaie[]
      */
-    public function rechercher(?array $portee, ?string $statut, ?string $type, ?Ecole $ecole = null, int $limite = 100): array
+    public function rechercher(?array $portee, ?string $statut, ?string $type, ?Ecole $ecole = null, int $limite = 100, ?User $demandeur = null): array
     {
         $qb = $this->createQueryBuilder('a')->innerJoin('a.ecole', 'e')->addSelect('e')->orderBy('a.id', 'DESC')->setMaxResults($limite);
         if ($portee !== null) {
@@ -35,6 +36,9 @@ class AutorisationPaieRepository extends ServiceEntityRepository
         }
         if ($ecole) {
             $qb->andWhere('a.ecole = :ecole')->setParameter('ecole', $ecole);
+        }
+        if ($demandeur) {
+            $qb->andWhere('a.demandeur = :demandeur')->setParameter('demandeur', $demandeur);
         }
         if ($statut !== null && in_array($statut, AutorisationPaie::STATUTS, true)) {
             $qb->andWhere('a.statut = :statut')->setParameter('statut', $statut);

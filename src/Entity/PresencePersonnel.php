@@ -8,7 +8,9 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: PresencePersonnelRepository::class)]
-#[ORM\Table(name: 'presence_personnel', uniqueConstraints: [new ORM\UniqueConstraint(name: 'uniq_presence_personnel_jour', columns: ['professeur_id', 'user_id', 'date'])])]
+#[ORM\Table(name: 'presence_personnel', uniqueConstraints: [
+    new ORM\UniqueConstraint(name: 'uniq_presence_agent_jour', columns: ['agent_id', 'date']),
+])]
 #[ORM\HasLifecycleCallbacks]
 class PresencePersonnel
 {
@@ -31,6 +33,9 @@ class PresencePersonnel
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?User $personnel = null;
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?Personnel $agent = null;
     public function getId(): ?int { return $this->id; }
     public function getDate(): ?\DateTime { return $this->date; }
     public function setDate(\DateTime $date): static { $this->date = $date; return $this; }
@@ -46,4 +51,6 @@ class PresencePersonnel
     public function setProfesseur(?Professeur $value): static { $this->professeur = $value; return $this; }
     public function getPersonnel(): ?User { return $this->personnel; }
     public function setPersonnel(?User $value): static { $this->personnel = $value; return $this; }
+    public function getAgent(): ?Personnel { return $this->agent; }
+    public function setAgent(?Personnel $value): static { $this->agent = $value; return $this; }
 }

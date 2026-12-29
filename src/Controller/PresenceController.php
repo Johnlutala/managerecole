@@ -14,6 +14,7 @@ use App\Repository\EleveRepository;
 use App\Repository\OptionRepository;
 use App\Repository\PresencePersonnelRepository;
 use App\Repository\PresenceRepository;
+use App\Repository\PersonnelRepository;
 use App\Repository\ProfesseurRepository;
 use App\Repository\SectionRepository;
 use App\Repository\UserRepository;
@@ -212,17 +213,22 @@ final class PresenceController extends AbstractController
         Request $request,
         ProfesseurRepository $professeurs,
         UserRepository $users,
+        EcoleRepository $ecoles,
+        PersonnelRepository $personnels,
         PresencePersonnelRepository $presences,
         EntityManagerInterface $em
     ): Response {
         $date = new \DateTime($request->query->get('date', 'today'));
-        $records = $presences->findBy(['date' => $date, 'deleted' => false]);
-        $staff = $this->personnelList($professeurs, $users);
+        $schools = $ecoles->findBy(['deleted' => false], ['nom' => 'ASC']);
+        $school = $this->selectedSchool($request, $ecoles, $schools);
+        $staff = $this->personnelList($professeurs, $users, $personnels, $school);
+        $records = array_values(array_filter(
+            $presences->findBy(['date' => $date, 'deleted' => false]),
+            fn (PresencePersonnel $record): bool => isset($staff[$this->personnelKey($record)])
+        ));
         $existing = [];
         foreach ($records as $record) {
-            $key = $record->getProfesseur()
-                ? 'prof-' . $record->getProfesseur()->getId()
-                : 'user-' . $record->getPersonnel()?->getId();
+            $key = $this->personnelKey($record);
             $existing[$key] = $record;
         }
 
@@ -233,7 +239,7 @@ final class PresenceController extends AbstractController
             if ($records !== []) {
                 $this->addFlash('warning', 'Les présences du personnel sont déjà enregistrées pour cette date. Modifiez-les depuis le contrôle.');
 
-                return $this->redirectToRoute('app_presence_personnel', ['date' => $date->format('Y-m-d')]);
+                return $this->redirectToRoute('app_presence_personnel', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
             }
 
             $submittedAttendance = (array) $request->request->all('attendance');
@@ -246,14 +252,14 @@ final class PresenceController extends AbstractController
                 ) {
                     $this->addFlash('danger', 'Vérifiez le personnel, les états et les motifs saisis.');
 
-                    return $this->redirectToRoute('app_presence_personnel', ['date' => $date->format('Y-m-d')]);
+                    return $this->redirectToRoute('app_presence_personnel', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
                 }
                 foreach (['arrivee', 'depart'] as $timeField) {
                     $timeValue = trim((string) ($row[$timeField] ?? ''));
                     if ($timeValue !== '' && $this->time($timeValue) === null) {
                         $this->addFlash('danger', 'Une heure d’arrivée ou de départ est invalide.');
 
-                        return $this->redirectToRoute('app_presence_personnel', ['date' => $date->format('Y-m-d')]);
+                        return $this->redirectToRoute('app_presence_personnel', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
                     }
                 }
             }
@@ -263,7 +269,7 @@ final class PresenceController extends AbstractController
                 [$kind, $id] = array_pad(explode('-', (string) $key, 2), 2, null);
                 $person = $kind === 'prof'
                     ? $professeurs->find((int) $id)
-                    : ($kind === 'user' ? $users->find((int) $id) : null);
+                    : ($kind === 'user' ? $users->find((int) $id) : ($kind === 'agent' ? $personnels->find((int) $id) : null));
                 if (!$person) {
                     continue;
                 }
@@ -271,10 +277,10 @@ final class PresenceController extends AbstractController
                 $presence = (new PresencePersonnel())->setDate(clone $date);
                 $kind === 'prof'
                     ? $presence->setProfesseur($person)
-                    : $presence->setPersonnel($person);
+                    : ($kind === 'agent' ? $presence->setAgent($person) : $presence->setPersonnel($person));
                 $presence->setStatut((string) $row['statut'])
-                    ->setHeureArrivee($this->timeOrDefault($row['arrivee'] ?? null, '07:30'))
-                    ->setHeureDepart($this->timeOrDefault($row['depart'] ?? null, '12:30'))
+                    ->setHeureArrivee($this->time((string) ($row['arrivee'] ?? '')))
+                    ->setHeureDepart($this->time((string) ($row['depart'] ?? '')))
                     ->setObservation($row['statut'] === 'autre'
                         ? (trim((string) ($row['motif'] ?? '')) ?: null)
                         : null);
@@ -287,13 +293,15 @@ final class PresenceController extends AbstractController
             $em->flush();
             $this->addFlash('success', 'Présences du personnel enregistrées.');
 
-            return $this->redirectToRoute('app_presence_personnel', ['date' => $date->format('Y-m-d')]);
+            return $this->redirectToRoute('app_presence_personnel', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
         }
 
         $author = ($records[0] ?? null)?->getCreatedBy();
 
         return $this->render('presence/personnel.html.twig', [
             'date' => $date,
+            'schools' => $schools,
+            'school' => $school,
             'staff' => $staff,
             'existing' => $existing,
             'presenceAlreadyRecorded' => $records !== [],
@@ -308,17 +316,22 @@ final class PresenceController extends AbstractController
         Request $request,
         ProfesseurRepository $professeurs,
         UserRepository $users,
+        EcoleRepository $ecoles,
+        PersonnelRepository $personnels,
         PresencePersonnelRepository $presences,
         EntityManagerInterface $em
     ): Response {
         $date = new \DateTime($request->query->get('date', 'today'));
-        $staff = $this->personnelList($professeurs, $users);
-        $records = $presences->findBy(['date' => $date, 'deleted' => false]);
+        $schools = $ecoles->findBy(['deleted' => false], ['nom' => 'ASC']);
+        $school = $this->selectedSchool($request, $ecoles, $schools);
+        $staff = $this->personnelList($professeurs, $users, $personnels, $school);
+        $records = array_values(array_filter(
+            $presences->findBy(['date' => $date, 'deleted' => false]),
+            fn (PresencePersonnel $record): bool => isset($staff[$this->personnelKey($record)])
+        ));
         $existing = [];
         foreach ($records as $record) {
-            $key = $record->getProfesseur()
-                ? 'prof-' . $record->getProfesseur()->getId()
-                : 'user-' . $record->getPersonnel()?->getId();
+            $key = $this->personnelKey($record);
             $existing[$key] = $record;
         }
 
@@ -337,14 +350,14 @@ final class PresenceController extends AbstractController
                 ) {
                     $this->addFlash('danger', 'Vérifiez le personnel, les états et les motifs saisis.');
 
-                    return $this->redirectToRoute('app_presence_personnel_control', ['date' => $date->format('Y-m-d')]);
+                    return $this->redirectToRoute('app_presence_personnel_control', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
                 }
                 foreach (['arrivee', 'depart'] as $timeField) {
                     $timeValue = trim((string) ($row[$timeField] ?? ''));
                     if ($timeValue !== '' && $this->time($timeValue) === null) {
                         $this->addFlash('danger', 'Une heure d’arrivée ou de départ est invalide.');
 
-                        return $this->redirectToRoute('app_presence_personnel_control', ['date' => $date->format('Y-m-d')]);
+                        return $this->redirectToRoute('app_presence_personnel_control', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
                     }
                 }
             }
@@ -354,22 +367,24 @@ final class PresenceController extends AbstractController
                 [$kind, $id] = array_pad(explode('-', (string) $key, 2), 2, null);
                 $person = $kind === 'prof'
                     ? $professeurs->find((int) $id)
-                    : ($kind === 'user' ? $users->find((int) $id) : null);
+                    : ($kind === 'user' ? $users->find((int) $id) : ($kind === 'agent' ? $personnels->find((int) $id) : null));
                 if (!$person) {
                     continue;
                 }
 
-                $criteria = $kind === 'prof'
-                    ? ['professeur' => $person, 'date' => $date, 'deleted' => false]
-                    : ['personnel' => $person, 'date' => $date, 'deleted' => false];
+                $criteria = match ($kind) {
+                    'prof' => ['professeur' => $person, 'date' => $date, 'deleted' => false],
+                    'agent' => ['agent' => $person, 'date' => $date, 'deleted' => false],
+                    default => ['personnel' => $person, 'date' => $date, 'deleted' => false],
+                };
                 $presence = $presences->findOneBy($criteria)
                     ?? (new PresencePersonnel())->setDate(clone $date);
                 $kind === 'prof'
                     ? $presence->setProfesseur($person)
-                    : $presence->setPersonnel($person);
+                    : ($kind === 'agent' ? $presence->setAgent($person) : $presence->setPersonnel($person));
                 $presence->setStatut((string) $row['statut'])
-                    ->setHeureArrivee($this->timeOrDefault($row['arrivee'] ?? null, '07:30'))
-                    ->setHeureDepart($this->timeOrDefault($row['depart'] ?? null, '12:30'))
+                    ->setHeureArrivee($this->time((string) ($row['arrivee'] ?? '')))
+                    ->setHeureDepart($this->time((string) ($row['depart'] ?? '')))
                     ->setObservation($row['statut'] === 'autre'
                         ? (trim((string) ($row['motif'] ?? '')) ?: null)
                         : null);
@@ -382,11 +397,13 @@ final class PresenceController extends AbstractController
             $em->flush();
             $this->addFlash('success', 'Les présences du personnel ont été mises à jour.');
 
-            return $this->redirectToRoute('app_presence_personnel_control', ['date' => $date->format('Y-m-d')]);
+            return $this->redirectToRoute('app_presence_personnel_control', ['ecole' => $school?->getId(), 'date' => $date->format('Y-m-d')]);
         }
 
         return $this->render('presence/personnel_control.html.twig', [
             'date' => $date,
+            'schools' => $schools,
+            'school' => $school,
             'staff' => $staff,
             'existing' => $existing,
             'presenceAlreadyRecorded' => $records !== [],
@@ -479,17 +496,36 @@ final class PresenceController extends AbstractController
         $allSections=$school?$sections->findBy(['ecole'=>$school,'deleted'=>false],['nom'=>'ASC']):[];$allOptions=[];foreach($filteredClasses as$class)foreach($class->getOptions()as$item)$allOptions[]=$item;return $this->render('presence/control.html.twig',['date'=>$date,'school'=>$school,'section'=>$section,'option'=>$option,'selectedClasse'=>$selectedClasse,'schools'=>$ecoles->findBy(['deleted'=>false],['nom'=>'ASC']),'sections'=>$allSections,'options'=>$allOptions,'classes'=>$filteredClasses,'dashboard'=>$dashboard,'detail'=>$detail]);
     }
     private function filters(?Ecole $school,mixed $section,mixed $classe,mixed $option,\DateTime $date):array{return['ecole'=>$school?->getId(),'section'=>$section?->getId(),'classe'=>$classe?->getId(),'option'=>$option?->getId(),'date'=>$date->format('Y-m-d')];}
-    private function personnelList(ProfesseurRepository $professeurs, UserRepository $users): array
+    private function personnelList(ProfesseurRepository $professeurs, UserRepository $users, PersonnelRepository $personnels, ?Ecole $school): array
     {
         $staff = [];
+        $linkedUserIds = [];
         foreach ($professeurs->findBy(['deleted' => false], ['nom' => 'ASC']) as $professeur) {
+            if ($school !== null && $professeur->getEcole()?->getId() !== $school->getId()) {
+                continue;
+            }
             $staff['prof-' . $professeur->getId()] = [
                 'label' => trim($professeur->getNom() . ' ' . $professeur->getPostnom() . ' ' . $professeur->getPrenom()),
-                'role' => 'Professeur',
+                'role' => 'Enseignant',
             ];
         }
+        foreach ($personnels->findBy(['deleted' => false, 'enabled' => true], ['nom' => 'ASC']) as $agent) {
+            if ($agent->getUser() !== null) {
+                $linkedUserIds[] = $agent->getUser()->getId();
+            }
+            if ($school === null || $agent->getEcole()?->getId() === $school->getId()) {
+                $staff['agent-' . $agent->getId()] = [
+                    'label' => $agent->getNomComplet(),
+                    'role' => 'Agent',
+                ];
+            }
+        }
         foreach ($users->findBy(['deleted' => false], ['lastname' => 'ASC']) as $user) {
-            if (!$user->getProfesseur()) {
+            if (
+                !$user->getProfesseur()
+                && !in_array($user->getId(), $linkedUserIds, true)
+                && ($school === null || $user->getEcole()?->getId() === $school->getId())
+            ) {
                 $staff['user-' . $user->getId()] = [
                     'label' => trim($user->getLastname() . ' ' . $user->getFirstname()) ?: $user->getUsername(),
                     'role' => 'Administratif',
@@ -498,6 +534,32 @@ final class PresenceController extends AbstractController
         }
 
         return $staff;
+    }
+
+    /**
+     * @param Ecole[] $schools
+     */
+    private function selectedSchool(Request $request, EcoleRepository $ecoles, array $schools): ?Ecole
+    {
+        $schoolId = $request->query->getInt('ecole');
+        if ($schoolId > 0) {
+            $school = $ecoles->find($schoolId);
+
+            return $school instanceof Ecole && $school->isDeleted() !== true ? $school : null;
+        }
+
+        return $schools[0] ?? null;
+    }
+    private function personnelKey(PresencePersonnel $record): string
+    {
+        if ($record->getProfesseur() !== null) {
+            return 'prof-' . $record->getProfesseur()->getId();
+        }
+        if ($record->getAgent() !== null) {
+            return 'agent-' . $record->getAgent()->getId();
+        }
+
+        return 'user-' . $record->getPersonnel()?->getId();
     }
     private function time(?string $value): ?\DateTime
     {
@@ -514,8 +576,4 @@ final class PresenceController extends AbstractController
             : null;
     }
 
-    private function timeOrDefault(?string $value, string $default): \DateTime
-    {
-        return $this->time($value) ?? new \DateTime($default);
-    }
 }

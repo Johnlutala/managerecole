@@ -1,0 +1,136 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Suivi journalier des cours{% endblock %}
+
+{% block body %}
+    <div class="wrapper">
+        <div class="content-page">
+            <div class="container-fluid">
+                <div class="page-title-head d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h4 class="fs-xl fw-bold m-0">Suivi journalier des cours</h4>
+                        <p class="text-muted mb-0">Cours programmés, réalisation et heures réelles des enseignants.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-primary" href="{{ path('app_presence_control', {date: date|date('Y-m-d')}) }}">Présences élèves</a>
+                        <a class="btn btn-outline-primary" href="{{ path('app_presence_personnel', {date: date|date('Y-m-d')}) }}">Enseignants et agents</a>
+                    </div>
+                </div>
+
+                {% for type, messages in app.flashes %}
+                    {% for message in messages %}
+                        <div class="alert alert-{{ type == 'danger' ? 'danger' : (type == 'warning' ? 'warning' : 'success') }}">{{ message }}</div>
+                    {% endfor %}
+                {% endfor %}
+
+                <form method="get" class="card card-body mb-4">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-lg-3">
+                            <label class="form-label" for="control-school">École</label>
+                            <select class="form-select" id="control-school" name="ecole">
+                                {% for item in schools %}
+                                    <option value="{{ item.id }}" {{ school and item.id == school.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-lg-3">
+                            <label class="form-label" for="control-class">Classe</label>
+                            <select class="form-select" id="control-class" name="classe">
+                                <option value="">Toutes les classes</option>
+                                {% for item in classes %}
+                                    <option value="{{ item.id }}" {{ selectedClass and item.id == selectedClass.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-lg-2">
+                            <label class="form-label" for="control-option">Option</label>
+                            <select class="form-select" id="control-option" name="option" {{ selectedClass ? '' : 'disabled' }}>
+                                <option value="">Toutes les options</option>
+                                {% for item in options %}
+                                    <option value="{{ item.id }}" {{ selectedOption and item.id == selectedOption.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-lg-2">
+                            <label class="form-label" for="control-date">Date</label>
+                            <input class="form-control" id="control-date" type="date" name="date" value="{{ date|date('Y-m-d') }}" required>
+                        </div>
+                        <div class="col-lg-2">
+                            <button class="btn btn-primary w-100" type="submit">Afficher</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3"><div class="card card-body"><small class="text-muted">Cours programmés</small><strong class="fs-3">{{ slots|length }}</strong></div></div>
+                    <div class="col-md-3"><div class="card card-body"><small class="text-muted">Enseignés</small><strong class="fs-3 text-success">{{ taught }}</strong></div></div>
+                    <div class="col-md-3"><div class="card card-body"><small class="text-muted">Non tenus</small><strong class="fs-3 text-danger">{{ notHeld }}</strong></div></div>
+                    <div class="col-md-3"><div class="card card-body"><small class="text-muted">À confirmer</small><strong class="fs-3 text-warning">{{ pending }}</strong></div></div>
+                </div>
+
+                <form method="post" action="{{ path('app_controle_cours', {
+                    ecole: school ? school.id : '',
+                    classe: selectedClass ? selectedClass.id : '',
+                    option: selectedOption ? selectedOption.id : '',
+                    date: date|date('Y-m-d')
+                }) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('daily_course_control') }}">
+                    <div class="card">
+                        <div class="card-header">
+                            <strong>{{ school ? school.nom : 'Aucune école sélectionnée' }}</strong>
+                            <span class="text-muted ms-2">{{ date|date('d/m/Y') }}</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-custom table-centered mb-0">
+                                <thead class="bg-light">
+                                    <tr>
+                                        <th>Heure prévue</th>
+                                        <th>Classe / option</th>
+                                        <th>Matière</th>
+                                        <th>Enseignant</th>
+                                        <th>Réalisation</th>
+                                        <th>Début réel</th>
+                                        <th>Fin réelle</th>
+                                        <th>Observation</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for slot in slots %}
+                                        {% set record = existing[slot.id] ?? null %}
+                                        {% set teacher = slot.professeur ?? (slot.cours ? slot.cours.professeur : null) %}
+                                        <tr>
+                                            <td>{{ slot.heure.heureDebut|date('H:i') }}–{{ slot.heure.heureFin|date('H:i') }}</td>
+                                            <td>
+                                                <strong>{{ slot.horaire.classe.nom }}</strong><br>
+                                                <small class="text-muted">{{ slot.horaire.option ? slot.horaire.option.nom : 'Horaire général' }}</small>
+                                            </td>
+                                            <td>{{ slot.cours.nom }}</td>
+                                            <td>{{ teacher ? teacher.nom ~ ' ' ~ teacher.prenom : 'Non attribué' }}</td>
+                                            <td>
+                                                <select class="form-select form-select-sm" name="courses[{{ slot.id }}][statut]">
+                                                    <option value="" {{ not record or not record.statut ? 'selected' : '' }}>À confirmer</option>
+                                                    <option value="enseigne" {{ record and record.statut == 'enseigne' ? 'selected' : '' }}>Enseigné</option>
+                                                    <option value="non_tenu" {{ record and record.statut == 'non_tenu' ? 'selected' : '' }}>Non tenu</option>
+                                                </select>
+                                            </td>
+                                            <td><input class="form-control form-control-sm" type="time" name="courses[{{ slot.id }}][debut]" value="{{ record and record.heureDebutReelle ? record.heureDebutReelle|date('H:i') : '' }}"></td>
+                                            <td><input class="form-control form-control-sm" type="time" name="courses[{{ slot.id }}][fin]" value="{{ record and record.heureFinReelle ? record.heureFinReelle|date('H:i') : '' }}"></td>
+                                            <td><input class="form-control form-control-sm" type="text" name="courses[{{ slot.id }}][observation]" value="{{ record ? record.observation : '' }}" placeholder="Facultatif"></td>
+                                        </tr>
+                                    {% else %}
+                                        <tr><td colspan="8" class="text-center py-5 text-muted">Aucun cours n’est programmé ce jour pour les filtres choisis.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% if slots is not empty %}
+                            <div class="card-footer text-end">
+                                <button class="btn btn-primary" type="submit">Enregistrer le suivi du jour</button>
+                            </div>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+{% endblock %}

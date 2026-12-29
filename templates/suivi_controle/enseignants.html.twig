@@ -1,0 +1,232 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Suivi des enseignants{% endblock %}
+
+{% block body %}
+    <div class="wrapper">
+        <div class="content-page">
+            <div class="container-fluid">
+                <div class="page-title-head d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fs-xl fw-bold m-0">Suivi et contrôle des enseignants</h4>
+                        <p class="text-muted mb-0">{{ school ? school.nom : 'Aucune école configurée' }} · {{ monthLabel }}</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-primary" href="{{ path('app_presence_personnel', {ecole: school ? school.id : '', date: month ~ '-01'}) }}">Saisir les présences</a>
+                        <a class="btn btn-outline-primary" href="{{ path('app_finance_index', {ecole: school ? school.id : ''}) }}">Finance et salaires</a>
+                    </div>
+                </div>
+
+                <form method="get" class="card card-body mb-4">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label" for="teacher-school">École</label>
+                            <select class="form-select" id="teacher-school" name="ecole">
+                                {% for item in schools %}
+                                    <option value="{{ item.id }}" {{ school and item.id == school.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="teacher-month">Mois</label>
+                            <input class="form-control" id="teacher-month" type="month" name="mois" value="{{ month }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-primary w-100" type="submit">Afficher le suivi</button>
+                        </div>
+                    </div>
+                    <small class="text-muted mt-2">Le mois en cours s’arrête à aujourd’hui ; les mois précédents affichent toutes leurs dates. + présent, - absent, · non renseigné.</small>
+                </form>
+
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Présence quotidienne</h5>
+                        <span class="text-muted small">Le pointage reste consultable par jour.</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-custom table-centered mb-0">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="text-nowrap">Enseignant</th>
+                                    {% for day in days %}<th class="text-center">{{ day|date('d') }}</th>{% endfor %}
+                                    <th>Présences</th>
+                                    <th>Absences</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for teacher in teachers %}
+                                    <tr>
+                                        <th class="text-nowrap">{{ teacher.nom }} {{ teacher.postnom }} {{ teacher.prenom }}</th>
+                                        {% for day in days %}
+                                            {% set dateKey = day|date('Y-m-d') %}
+                                            {% set record = attendance[teacher.id][dateKey] ?? null %}
+                                            {% set present = record and record.statut in ['present', 'retard', 'depart_anticipe'] %}
+                                            <td class="text-center" title="{{ record ? record.statut : 'Non renseigné' }}">
+                                                {% if record %}
+                                                    <span class="{{ present ? 'text-success fw-bold' : 'text-danger fw-bold' }}">{{ present ? '+' : '-' }}</span>
+                                                {% else %}
+                                                    <span class="text-muted">·</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endfor %}
+                                        <td class="text-success">{{ attendanceTotals[teacher.id].present ?? 0 }}</td>
+                                        <td class="text-danger">{{ attendanceTotals[teacher.id].absent ?? 0 }}</td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="{{ days|length + 3 }}" class="text-center text-muted py-4">Aucun enseignant actif dans cette école.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h5 class="mb-0">Prestation des cours</h5>
+                        <span class="text-muted small">+ enseigné, - non tenu, · en attente de contrôle.</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-custom table-centered mb-0">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="text-nowrap">Enseignant</th>
+                                    {% for day in days %}<th class="text-center">{{ day|date('d') }}</th>{% endfor %}
+                                    <th>Enseigné / programmé</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for teacher in teachers %}
+                                    <tr>
+                                        <th class="text-nowrap">{{ teacher.nom }} {{ teacher.prenom }}</th>
+                                        {% for day in days %}
+                                            {% set dateKey = day|date('Y-m-d') %}
+                                            {% set items = prestations[teacher.id][dateKey] ?? [] %}
+                                            <td class="text-center text-nowrap">
+                                                {% for item in items %}
+                                                    {% set mark = item.statut == 'enseigne' ? '+' : (item.statut == 'non_tenu' ? '-' : '·') %}
+                                                    <span class="{{ item.statut == 'enseigne' ? 'text-success' : (item.statut == 'non_tenu' ? 'text-danger' : 'text-muted') }}"
+                                                          title="{{ item.slot.cours.nom }} · {{ item.slot.horaire.classe.nom }} · prévu {{ item.slot.heure.heureDebut|date('H:i') }}–{{ item.slot.heure.heureFin|date('H:i') }}{% if item.debut %} · réel {{ item.debut|date('H:i') }}–{{ item.fin|date('H:i') }}{% endif %}">{{ mark }}</span>
+                                                {% else %}
+                                                    <span class="text-muted">—</span>
+                                                {% endfor %}
+                                            </td>
+                                        {% endfor %}
+                                        {% set total = prestationTotals[teacher.id] ?? {} %}
+                                        <td>{{ total.enseigne ?? 0 }} / {{ total.programme ?? 0 }}</td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="{{ days|length + 2 }}" class="text-center text-muted py-4">Aucun enseignant à suivre.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Charge horaire configurée</h5>
+                        <small class="text-muted">Créneaux issus du planning hebdomadaire de l’école.</small>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-custom table-centered mb-0">
+                            <thead class="bg-light">
+                                <tr><th>Enseignant</th><th>Jour</th><th>Heure</th><th>Cours</th><th>Classe / option</th><th>Planning</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for teacher in teachers %}
+                                    {% for slot in chargeHoraire[teacher.id] ?? [] %}
+                                        <tr>
+                                            <td>{{ teacher.nom }} {{ teacher.prenom }}</td>
+                                            <td>{{ slot.jour.nom }}</td>
+                                            <td>{{ slot.heure.heureDebut|date('H:i') }}–{{ slot.heure.heureFin|date('H:i') }}</td>
+                                            <td>{{ slot.cours.nom }}</td>
+                                            <td>{{ slot.horaire.classe.nom }}{% if slot.horaire.option %} · {{ slot.horaire.option.nom }}{% endif %}</td>
+                                            <td>
+                                                <a class="btn btn-sm btn-outline-primary" href="{{ path('app_horaire_index', {ecole: school.id, classe: slot.horaire.classe.id, option: slot.horaire.option ? slot.horaire.option.id : ''}) }}">Voir le planning</a>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr><td colspan="6" class="text-center text-muted py-4">Aucun créneau attribué.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Paiements de salaire du mois</h5>
+                        <small class="text-muted">Les montants conservent leur devise d’encaissement.</small>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-custom table-centered mb-0">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="text-nowrap">Enseignant / salaire configuré</th>
+                                    {% for day in days %}<th class="text-center">{{ day|date('d') }}</th>{% endfor %}
+                                    <th>Total payé</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for teacher in teachers %}
+                                    {% set config = salaryConfigurations[teacher.id] ?? null %}
+                                    <tr>
+                                        <th>
+                                            {{ teacher.nom }} {{ teacher.prenom }}
+                                            <small class="d-block text-muted">{{ config ? config.montant ~ ' ' ~ config.devise ~ ' configuré' : 'Aucune rémunération configurée' }}</small>
+                                        </th>
+                                        {% set teacherTotals = {} %}
+                                        {% for day in days %}
+                                            {% set dateKey = day|date('Y-m-d') %}
+                                            {% set amounts = salaryByDay[teacher.id][dateKey] ?? {} %}
+                                            <td class="text-nowrap small">
+                                                {% for currency, amount in amounts %}
+                                                    {% set teacherTotals = teacherTotals|merge({(currency): (teacherTotals[currency] ?? 0) + amount}) %}
+                                                    {{ amount|number_format(2, '.', ',') }} {{ currency }}<br>
+                                                {% else %}
+                                                    —
+                                                {% endfor %}
+                                            </td>
+                                        {% endfor %}
+                                        <td class="text-nowrap small">
+                                            {% for currency, amount in teacherTotals %}
+                                                {{ amount|number_format(2, '.', ',') }} {{ currency }}<br>
+                                            {% else %}
+                                                —
+                                            {% endfor %}
+                                        </td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="{{ days|length + 2 }}" class="text-center text-muted py-4">Aucun enseignant actif dans cette école.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="bg-light fw-bold">
+                                <tr>
+                                    <th>Total payé</th>
+                                    {% for day in days %}
+                                        {% set dateKey = day|date('Y-m-d') %}
+                                        <td class="text-nowrap small">
+                                            {% for currency, amount in salaryDayTotals[dateKey] ?? {} %}
+                                                {{ amount|number_format(2, '.', ',') }} {{ currency }}<br>
+                                            {% else %}
+                                                —
+                                            {% endfor %}
+                                        </td>
+                                    {% endfor %}
+                                    <td class="text-nowrap small">
+                                        {% for currency, amount in salaryTotals %}
+                                            {{ amount|number_format(2, '.', ',') }} {{ currency }}<br>
+                                        {% else %}
+                                            —
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

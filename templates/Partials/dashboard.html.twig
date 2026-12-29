@@ -1,3 +1,4 @@
+{# Navigation latérale et barre supérieure — template Twig Symfony #}
 <style>
     #messaging-notification {
         position: relative;
@@ -21,406 +22,722 @@
         padding: 0 4px;
     }
 </style>
-<div class="wrapper"> 
-	<div class="sidenav-menu" Brand Logo>
-		<a href="index-2.html" class="logo">
-			<span class="logo logo-light">
-				<span class="logo-lg"> <img src="#"> </span>
-			</span>
-		</a>
+<div class="wrapper">
+    <div class="sidenav-menu">
+        <a class="logo" href="index-2.html">
+            <span class="logo logo-light">
+                <span class="logo-lg">
+                    <img src="#"/>
+                </span>
+            </span>
+        </a>
+        <!-- Sidebar Hover Menu Toggle Button -->
+        <button class="button-on-hover">
+            <i class="ti ti-menu-4 fs-22 align-middle">
+            </i>
+        </button>
+        <!-- Full Sidebar Menu Close Button -->
+        <button class="button-close-offcanvas">
+            <i class="ti ti-x align-middle">
+            </i>
+        </button>
+        <div class="scrollbar" data-simplebar="">
+            <!--- Sidenav Menu -->
+            <ul class="side-nav">
+                <li class="side-nav-title mt-2" data-lang="menu-title">
+                </li>
+                {# ==================== TABLEAU DE BORD ==================== #}
+                <li class="side-nav-item">
+                    <a class="side-nav-link" href="{{ path('app_home') }}">
+                        <span class="menu-icon">
+                            <i data-lucide="layout-dashboard">
+                            </i>
+                        </span>
+                        <span class="menu-text">
+                            Tableau de bord
+                        </span>
+                    </a>
+                </li>
+                {% if is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') or is_granted('ROLE_CAISSIER') %}
+                    <li class="side-nav-title">
+                        ESPACE FINANCE
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_finance_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="wallet-cards">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Caisse de mon école
+                            </span>
+                        </a>
+                    </li>
+                {% endif %}
 
-		<!-- Sidebar Hover Menu Toggle Button -->
-		<button class="button-on-hover">
-			<i class="ti ti-menu-4 fs-22 align-middle"></i>
-		</button>
+                {% if is_granted('ROLE_PREFET') or is_granted('ROLE_DIRECTEUR') %}
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_personnel_index') }}">
+                            <span class="menu-icon">
+                                <i aria-autocomplete="" data-lucide="id-card">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Espace personnel
+                            </span>
+                        </a>
+                    </li>
+                {% endif %}
 
-		<!-- Full Sidebar Menu Close Button -->
-		<button class="button-close-offcanvas">
-			<i class="ti ti-x align-middle"></i>
-		</button>
-		<div class="scrollbar" data-simplebar>
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li class="side-nav-title">
+                        ESPACE ÉTABLISSEMENT
+                    </li>
+                    <li class="side-nav-item">
+                        <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarEtablissement">
+                            <span class="menu-icon">
+                                <i data-lucide="school">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Paramétrage scolaire
+                            </span>
+                        </a>
+                        <div class="collapse" id="sidebarEtablissement">
+                            <ul class="sub-menu">
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_annee_scolaire_index') }}">
+                                        <span class="menu-text">
+                                            Années scolaires
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_section_index') }}">
+                                        <span class="menu-text">
+                                            Sections
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_classe_index') }}">
+                                        <span class="menu-text">
+                                            Classes
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_option_index') }}">
+                                        <span class="menu-text">
+                                            Options
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_horaire_index') }}">
+                                        <span class="menu-text">
+                                            Horaires
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_jour_index') }}">
+                                        <span class="menu-text">
+                                            Jours
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_heure_index') }}">
+                                        <span class="menu-text">
+                                            Heures
+                                        </span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </li>
+                {% endif %}
+                <li class="side-nav-title">
+                    INSCRIPTIONS
+                </li>
+                <li class="side-nav-item">
+                    <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarinscription">
+                        <span class="menu-icon">
+                            <i data-lucide="files">
+                            </i>
+                        </span>
+                        <span class="menu-text">
+                            Inscription Elève
+                        </span>
+                    </a>
+                    <div class="collapse" id="sidebarinscription">
+                        <ul class="sub-menu">
+                            <li class="side-nav-item">
+                                <a class="side-nav-link" href="{{ path('app_inscription_eleve_index') }}">
+                                    <span class="menu-icon">
+                                        <i data-lucide="user-round-plus">
+                                        </i>
+                                    </span>
+                                    <span class="menu-text">
+                                        Inscriptions
+                                    </span>
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </li>
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li class="side-nav-title">
+                        MODÈLES
+                    </li>
+                    <li class="side-nav-item">
+                        <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarModeles">
+                            <span class="menu-icon">
+                                <i data-lucide="files">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Modèles
+                            </span>
+                        </a>
+                        <div class="collapse" id="sidebarModeles">
+                            <ul class="sub-menu">
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_fiche_cotation_index') }}">
+                                        <span class="menu-text">
+                                            Fiche de cotation
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_modele_bulletin_index') }}">
+                                        <span class="menu-text">
+                                            Modèles de bulletins
+                                        </span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_evaluation_index') }}">
+                                        <span class="menu-text">
+                                            Cotations des cours
+                                        </span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </li>
+                {% endif %}
 
-			<!--- Sidenav Menu -->
-			<ul class="side-nav">
 
-				<li class="side-nav-title mt-2" data-lang="menu-title"></li>
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_PROFESSEUR') %}
+                    <li class="side-nav-title">
+                        ESPACE MATIÈRE
+                    </li>
+                    <li class="side-nav-item">
+                        <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarMatiere">
+                            <span class="menu-icon">
+                                <i data-lucide="book-open-check">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Cours et notes
+                            </span>
+                        </a>
+                        <div class="collapse" id="sidebarMatiere">
+                            <ul class="sub-menu">
+                                {% if is_granted('ROLE_ADMIN') %}
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_cours_index') }}">
+                                            <span class="menu-text">
+                                                Cours et attributions
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_fiche_cotation_index') }}">
+                                            <span class="menu-text">
+                                                Configurations cours
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_fiche_cotation_config_autorisations') }}">
+                                            <span class="menu-text">
+                                                Autorisation périodes
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_validation_notes_index') }}">
+                                            <span class="menu-text">
+                                                Validation des notes
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_bulletin_index') }}">
+                                            <span class="menu-text">
+                                                Espace bulletin
+                                            </span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                                {% if is_granted('ROLE_PROFESSEUR') %}
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_professeur_notes_index') }}">
+                                            <span class="menu-text">
+                                                Cotation des élèves
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_preparation_cours_index') }}">
+                                            <span class="menu-text">
+                                                Préparations de cours
+                                            </span>
+                                        </a>
+                                    </li>
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_professeur_messages_index') }}">
+                                            <span class="menu-text">
+                                                Messages de l’administration
+                                            </span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                                {% if is_granted('ROLE_ADMIN') %}
+                                    <li class="side-nav-item">
+                                        <a class="side-nav-link" href="{{ path('app_preparation_cours_direction') }}">
+                                            <span class="menu-text">
+                                                Validation des préparations
+                                            </span>
+                                        </a>
+                                    </li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                    </li>
+                {% endif %}
 
-				{# ==================== TABLEAU DE BORD ==================== #}
-				<li class="side-nav-item">
-					<a href="{{ path('app_home') }}" class="side-nav-link">
-						<span class="menu-icon">
-							<i data-lucide="layout-dashboard"></i>
-						</span>
-						<span class="menu-text">
-							Tableau de bord
-						</span>
-					</a>
-				</li>
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li class="side-nav-title">
+                        ESPACE PRÉSENCE
+                    </li>
+                    <li class="side-nav-item">
+                        <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarPresence">
+                            <span class="menu-icon">
+                                <i data-lucide="calendar-check-2">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Présences quotidiennes
+                            </span>
+                        </a>
+                        <div class="collapse" id="sidebarPresence">
+                            <ul class="sub-menu">
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_presence_index') }}">
+                                        <span class="menu-text">Présence des élèves</span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_presence_personnel') }}">
+                                        <span class="menu-text">Présence des enseignants et agents</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </li>
+                    <li class="side-nav-title">
+                        ESPACE SUIVI ET CONTRÔLE
+                    </li>
+                    <li class="side-nav-item">
+                        <a aria-expanded="false" class="side-nav-link" data-bs-toggle="collapse" href="#sidebarSuiviControle">
+                            <span class="menu-icon">
+                                <i data-lucide="clipboard-check">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Suivi des activités
+                            </span>
+                        </a>
+                        <div class="collapse" id="sidebarSuiviControle">
+                            <ul class="sub-menu">
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_suivi_controle_enseignants') }}">
+                                        <span class="menu-text">Suivi des enseignants</span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_suivi_controle_eleves') }}">
+                                        <span class="menu-text">Suivi des élèves</span>
+                                    </a>
+                                </li>
+                                <li class="side-nav-item">
+                                    <a class="side-nav-link" href="{{ path('app_controle_cours') }}">
+                                        <span class="menu-text">Contrôle journalier des cours</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </li>
+                {% endif %}
 
-				{% if is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') or is_granted('ROLE_CAISSIER') %}
-					<li class="side-nav-title">ESPACE FINANCE</li>
-					<li class="side-nav-item"><a href="{{ path('app_finance_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Caisse de mon école</span></a></li>
-				{% endif %}
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li class="side-nav-title">
+                        ESPACE FINANCE
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_finance_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="graduation-cap">
+                                </i>
+                            </span>
+                            <span class="menu-text">Caisse et finances</span>
+                        </a>
+                    </li>
+                {% endif %}
 
-				{% if is_granted('ROLE_PREFET') or is_granted('ROLE_DIRECTEUR') %}
-					<li class="side-nav-item"><a href="{{ path('app_personnel_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="id-card"></i></span><span class="menu-text">Espace personnel</span></a></li>
-				{% endif %}
-
-				{% if is_granted('ROLE_ADMIN') %}
-					<li class="side-nav-title">ESPACE ÉTABLISSEMENT</li>
-					<li class="side-nav-item">
-						<a data-bs-toggle="collapse" href="#sidebarEtablissement" class="side-nav-link" aria-expanded="false">
-							<span class="menu-icon"><i data-lucide="school"></i></span>
-							<span class="menu-text">Paramétrage scolaire</span>
-						</a>
-						<div class="collapse" id="sidebarEtablissement">
-							<ul class="sub-menu">
-								<li class="side-nav-item"><a href="{{ path('app_ecole_index') }}" class="side-nav-link"><span class="menu-text">Écoles</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_annee_scolaire_index') }}" class="side-nav-link"><span class="menu-text">Années scolaires</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_section_index') }}" class="side-nav-link"><span class="menu-text">Sections</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_classe_index') }}" class="side-nav-link"><span class="menu-text">Classes</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_option_index') }}" class="side-nav-link"><span class="menu-text">Options</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_horaire_index') }}" class="side-nav-link"><span class="menu-text">Horaires</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_jour_index') }}" class="side-nav-link"><span class="menu-text">Jours</span></a></li>
-								<li class="side-nav-item"><a href="{{ path('app_heure_index') }}" class="side-nav-link"><span class="menu-text">Heures</span></a></li>
-							</ul>
-						</div>
-					</li>
-				{% endif %}
-				
-				<li class="side-nav-title">INSCRIPTIONS</li>
-
-				<li class="side-nav-item">
-					<a data-bs-toggle="collapse" href="#sidebarinscription" class="side-nav-link" aria-expanded="false">
-						<span class="menu-icon"><i data-lucide="files"></i></span>
-						<span class="menu-text">Inscription Elève</span>
-					</a>
-					<div class="collapse" id="sidebarinscription">
-						<ul class="sub-menu">
-							<li class="side-nav-item"><a href="{{ path('app_inscription_eleve_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="user-round-plus"></i></span><span class="menu-text">Inscriptions</span></a></li>
-						</ul>
-					</div>
-				</li>
-				{% if is_granted('ROLE_ADMIN') %}
-					<li class="side-nav-title">MODÈLES</li>
-
-					<li class="side-nav-item">
-						<a data-bs-toggle="collapse" href="#sidebarModeles" class="side-nav-link" aria-expanded="false">
-							<span class="menu-icon"><i data-lucide="files"></i></span>
-							<span class="menu-text">Modèles</span>
-						</a>
-
-						<div class="collapse" id="sidebarModeles">
-							<ul class="sub-menu">
-								<li class="side-nav-item"><a href="{{ path('app_fiche_cotation_index') }}"class="side-nav-link">
-										<span class="menu-text">Fiche de cotation</span>
-									</a>
-								</li>
-								<li class="side-nav-item"><a href="{{ path('app_modele_bulletin_index') }}" class="side-nav-link">
-										<span class="menu-text">Modèles de bulletins</span>
-									</a>
-								</li>
-
-								<li class="side-nav-item"><a href="{{ path('app_evaluation_index') }}"class="side-nav-link">
-										<span class="menu-text">Cotations des cours</span>
-									</a>
-								</li>
-
-							</ul>
-						</div>
-					</li>
-				{% endif %}
+                {% if is_granted('ROLE_ADMIN') %}
+                    <li class="side-nav-title">
+                        ESPACE PERSONNEL
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_eleve_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="graduation-cap">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Élèves
+                            </span>
+                        </a>
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_professeur_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="briefcase-business">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Professeurs
+                            </span>
+                        </a>
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_parents_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="users-round">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Parents
+                            </span>
+                        </a>
+                    </li>
 
 
-				{% if is_granted('ROLE_ADMIN') or is_granted('ROLE_PROFESSEUR') %}
-					<li class="side-nav-title">ESPACE MATIÈRE</li>
-					<li class="side-nav-item">
-						<a data-bs-toggle="collapse" href="#sidebarMatiere" class="side-nav-link" aria-expanded="false">
-							<span class="menu-icon"><i data-lucide="book-open-check"></i></span>
-							<span class="menu-text">Cours et notes</span>
-						</a>
-						<div class="collapse" id="sidebarMatiere">
-							<ul class="sub-menu">
-								{% if is_granted('ROLE_ADMIN') %}
-									<li class="side-nav-item"><a href="{{ path('app_cours_index') }}" class="side-nav-link"><span class="menu-text">Cours et attributions</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_fiche_cotation_index') }}" class="side-nav-link"><span class="menu-text">Configurations cours</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_fiche_cotation_config_autorisations') }}" class="side-nav-link"><span class="menu-text">Autorisation périodes</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_validation_notes_index') }}" class="side-nav-link"><span class="menu-text">Validation des notes</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_bulletin_index') }}" class="side-nav-link"><span class="menu-text">Espace bulletin</span></a></li>
-								{% endif %}
-								{% if is_granted('ROLE_PROFESSEUR') %}
-									<li class="side-nav-item"><a href="{{ path('app_professeur_notes_index') }}" class="side-nav-link"><span class="menu-text">Cotation des élèves</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_preparation_cours_index') }}" class="side-nav-link"><span class="menu-text">Préparations de cours</span></a></li>
-									<li class="side-nav-item"><a href="{{ path('app_professeur_messages_index') }}" class="side-nav-link"><span class="menu-text">Messages de l’administration</span></a></li>
-								{% endif %}
-								{% if is_granted('ROLE_ADMIN') %}
-									<li class="side-nav-item"><a href="{{ path('app_preparation_cours_direction') }}" class="side-nav-link"><span class="menu-text">Validation des préparations</span></a></li>
-								{% endif %}
-							</ul>
-						</div>
-					</li>
-				{% endif %}
+                    <li class="side-nav-title">
+                        ESPACE UTILISATEUR
+                    </li>
 
-				{% if is_granted('ROLE_ADMIN') %}
-					<li class="side-nav-title">ESPACE PERSONNEL</li>
-					<li class="side-nav-item"><a href="{{ path('app_eleve_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="graduation-cap"></i></span><span class="menu-text">Élèves</span></a></li>
-					<li class="side-nav-item"><a href="{{ path('app_professeur_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="briefcase-business"></i></span><span class="menu-text">Professeurs</span></a></li>
-					<li class="side-nav-item"><a href="{{ path('app_parents_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="users-round"></i></span><span class="menu-text">Parents</span></a></li>
-					<li class="side-nav-item"><a href="{{ path('app_presence_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="calendar-check-2"></i></span><span class="menu-text">Présences</span></a></li>
-
-					<li class="side-nav-title">ESPACE FINANCE</li>
-					<li class="side-nav-item"><a href="{{ path('app_finance_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="wallet-cards"></i></span><span class="menu-text">Caisse et finances</span></a></li>
-
-					<li class="side-nav-title">ESPACE UTILISATEUR</li>
-					<li class="side-nav-item"><a href="{{ path('app_user_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="users"></i></span><span class="menu-text">Utilisateurs</span></a></li>
-					<li class="side-nav-item"><a href="{{ path('app_personnel_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="id-card"></i></span><span class="menu-text">Espace personnel</span></a></li>
-				{% endif %}
-				<li class="side-nav-item"><a href="{{ path('app_messaging_index') }}" class="side-nav-link"><span class="menu-icon"><i data-lucide="messages-square"></i></span><span class="menu-text">Messagerie</span></a></li>
-
-			</ul>
-		</div>
-	</div>
-	<!-- Sidenav Menu End -->
-
-	<!-- Topbar Start -->
-	<header class="app-topbar" style="position:fixed; top:0; left:0; right:0; z-index:1030;">
-		<div class="container-fluid topbar-menu">
-			<div class="d-flex align-items-center gap-2">
-				<button class="sidenav-toggle-button btn btn-default btn-icon">
-					<i class="ti ti-menu-4 fs-22"></i>
-				</button>
-				<button class="topnav-toggle-button px-2" data-bs-toggle="collapse" data-bs-target="#topnav-menu-content">
-					<i class="ti ti-menu-4 fs-22"></i>
-				</button>
-			</div>
-
-			{# Navbar détail #}
-			<div class="d-flex align-items-center gap-2">
-				<a href="{{ path('app_messaging_index') }}" class="topbar-item topbar-link position-relative" aria-label="Messagerie" id="messaging-notification">
-                    <i data-lucide="bell" class="fs-xxl"></i>
-                    <span class="badge text-bg-danger badge-circle topbar-badge d-none" id="messaging-unread"></span>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_user_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="users">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Utilisateurs
+                            </span>
+                        </a>
+                    </li>
+                    <li class="side-nav-item">
+                        <a class="side-nav-link" href="{{ path('app_personnel_index') }}">
+                            <span class="menu-icon">
+                                <i data-lucide="id-card">
+                                </i>
+                            </span>
+                            <span class="menu-text">
+                                Espace personnel
+                            </span>
+                        </a>
+                    </li>
+                {% endif %}
+                <li class="side-nav-item">
+                    <a class="side-nav-link" href="{{ path('app_messaging_index') }}">
+                        <span class="menu-icon">
+                            <i data-lucide="messages-square">
+                            </i>
+                        </span>
+                        <span class="menu-text">
+                            Messagerie
+                        </span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+    <!-- Sidenav Menu End -->
+    <!-- Topbar Start -->
+    <header class="app-topbar" style="position:fixed; top:0; left:0; right:0; z-index:1030;">
+        <div class="container-fluid topbar-menu">
+            <div class="d-flex align-items-center gap-2">
+                <button class="sidenav-toggle-button btn btn-default btn-icon">
+                    <i class="ti ti-menu-4 fs-22">
+                    </i>
+                </button>
+                <button class="topnav-toggle-button px-2" data-bs-target="#topnav-menu-content" data-bs-toggle="collapse">
+                    <i class="ti ti-menu-4 fs-22">
+                    </i>
+                </button>
+            </div>
+            {# Navbar détail #}
+            <div class="d-flex align-items-center gap-2">
+                <a aria-label="Messagerie" class="topbar-item topbar-link position-relative" href="{{ path('app_messaging_index') }}" id="messaging-notification">
+                    <i class="fs-xxl" data-lucide="bell">
+                    </i>
+                    <span class="badge text-bg-danger badge-circle topbar-badge d-none" id="messaging-unread">
+                    </span>
                 </a>
-
                 <!-- Raccourcis -->
-				<div class="topbar-item">
-					<div class="dropdown">
-						<button class="topbar-link" data-bs-toggle="dropdown" data-bs-offset="0,24" type="button" aria-haspopup="false" aria-expanded="false" aria-label="Raccourcis">
-							<i data-lucide="layout-grid" class="fs-xxl"></i>
-						</button>
-
-						<div class="dropdown-menu dropdown-menu-lg p-2 dropdown-menu-end">
-							<div class="row align-items-center g-1">
-								{% set raccourcis = [
+                <div class="topbar-item">
+                    <div class="dropdown">
+                        <button aria-expanded="false" aria-haspopup="false" aria-label="Raccourcis" class="topbar-link" data-bs-offset="0,24" data-bs-toggle="dropdown" type="button">
+                            <i class="fs-xxl" data-lucide="layout-grid">
+                            </i>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-lg p-2 dropdown-menu-end">
+                            <div class="row align-items-center g-1">
+                                {% set raccourcis = [
 									{libelle: 'Inscription', route: 'app_inscription_eleve_index', icone: 'user-round-plus'}
 								] %}
-								{% if is_granted('ROLE_ADMIN') %}
-									{% set raccourcis = raccourcis|merge([
+                                {% if is_granted('ROLE_ADMIN') %}
+                                    {% set raccourcis = raccourcis|merge([
 										{libelle: 'Élèves', route: 'app_eleve_index', icone: 'graduation-cap'},
 										{libelle: 'Cours et notes', route: 'app_cours_index', icone: 'book-open-check'}
 									]) %}
-								{% elseif is_granted('ROLE_PROFESSEUR') %}
-									{% set raccourcis = raccourcis|merge([
+                                {% elseif is_granted('ROLE_PROFESSEUR') %}
+                                    {% set raccourcis = raccourcis|merge([
 										{libelle: 'Cours et notes', route: 'app_professeur_notes_index', icone: 'book-open-check'}
 									]) %}
-								{% endif %}
-								{% if is_granted('ROLE_ADMIN') or is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') or is_granted('ROLE_CAISSIER') %}
-									{% set raccourcis = raccourcis|merge([
+                                {% endif %}
+                                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_AGENT') or is_granted('ROLE_PREFET') or is_granted('ROLE_CAISSIER') %}
+                                    {% set raccourcis = raccourcis|merge([
 										{libelle: 'Finance', route: 'app_finance_index', icone: 'wallet-cards'}
 									]) %}
-								{% endif %}
-								{% if is_granted('ROLE_ADMIN') %}
-									{% set raccourcis = raccourcis|merge([
+                                {% endif %}
+                                {% if is_granted('ROLE_ADMIN') %}
+                                    {% set raccourcis = raccourcis|merge([
 										{libelle: 'Professeurs', route: 'app_professeur_index', icone: 'briefcase-business'},
 										{libelle: 'Parents', route: 'app_parents_index', icone: 'users-round'},
 										{libelle: 'Présences', route: 'app_presence_index', icone: 'calendar-check-2'},
 										{libelle: 'Utilisateurs', route: 'app_user_index', icone: 'users'}
 									]) %}
-								{% endif %}
-								{% for raccourci in raccourcis %}
-								<div class="col-4">
-									<a href="{{ path(raccourci.route) }}" class="dropdown-item border border-dashed rounded text-center py-2 text-wrap">
-										<span class="avatar-sm d-block mx-auto mb-1">
-											<span class="avatar-title bg-primary-subtle text-primary rounded-circle">
-												<i data-lucide="{{ raccourci.icone }}" class="fs-18"></i>
-											</span>
-										</span>
-										<span class="align-middle fw-medium">{{ raccourci.libelle }}</span>
-									</a>
-								</div>
-								{% endfor %}
-							</div>
-						</div>
-
-					</div>
-					<!-- end dropdown-->
-				</div>
-				<!-- end topbar item-->
-
-				<!-- Theme Mode Dropdown -->
-				<div class="topbar-item">
-					<div class="dropdown">
-						<button class="topbar-link" data-bs-toggle="dropdown" data-bs-offset="0,24" type="button" aria-haspopup="false" aria-expanded="false">
-							<i data-lucide="sun" class="fs-xxl"></i>
-						</button>
-						<ul class="dropdown-menu dropdown-menu-end thememode-dropdown">
-							<li>
-								<label class="dropdown-item">
-									<i data-lucide="sun" class="align-middle me-1 fs-16"></i>
-									<span class="align-middle">Light</span>
-									<input class="form-check-input" type="radio" name="data-bs-theme" value="light">
-								</label>
-							</li>
-
-							<li>
-								<label class="dropdown-item">
-									<i data-lucide="moon" class="align-middle me-1 fs-16"></i>
-									<span class="align-middle">Dark</span>
-									<input class="form-check-input" type="radio" name="data-bs-theme" value="dark">
-								</label>
-							</li>
-
-							<li>
-								<label class="dropdown-item">
-									<i data-lucide="monitor-cog" class="align-middle me-1 fs-16"></i>
-									<span class="align-middle">System</span>
-									<input class="form-check-input" type="radio" name="data-bs-theme" value="system">
-								</label>
-							</li>
-
-						</ul>
-					</div>
-				</div>
-
-				<!-- Light/Dark Mode Button -->
-				<div class="topbar-item d-none">
-					<button class="topbar-link" id="light-dark-mode" type="button">
-						<i data-lucide="moon" class="fs-xxl mode-light-moon"></i>
-					</button>
-				</div>
-
-
-				<!-- User Dropdown -->
-				<div class="topbar-item nav-user">
-					<div class="dropdown">
-						<a
-							class="topbar-link dropdown-toggle drop-arrow-none px-2 d-flex align-items-center"
-							data-bs-toggle="dropdown"
-							data-bs-offset="0,19"
-							href="#!"
-							aria-haspopup="false"
-							aria-expanded="false"
-						>
-
-							<!-- Avatar -->
-							<div class="avatar avatar-sm rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-2" style="width:40px;height:40px;font-weight:600;font-size:15px;">
-								{% if app.user %}
-									{{ app.user.firstname|first|upper ? app.user.firstname|first|upper : '' }}{{ app.user.lastname|first|upper ? app.user.lastname|first|upper : '' }}
-								{% else %}
-									U
-								{% endif %}
-							</div>
-
-							<!-- Nom -->
-							<div class="d-lg-flex align-items-center gap-1 d-none">
-								<h5 class="my-0">
-							
-									{% if 'ROLE_ADMIN' in app.user.roles %}
-										<span class="fw-semibold text-success">Admin</span>
-									{% elseif 'ROLE_ELEVE' in app.user.roles %}
-										<span class="fw-semibold text-success">Elève</span>
-									{% elseif 'ROLE_PROFESSEUR' in app.user.roles %}
-										<span class="fw-semibold text-success">Professeur</span>
-									{% elseif 'ROLE_USER' in app.user.roles %}
-										<span class="fw-semibold text-success">Utilisateur</span>
-									{% else %}
-										<span class="fw-semibold text-secondary"></span>
-									{% endif %}
-								</h5>
-								{# <i class="ti ti-chevron-down align-middle"></i> #}
-							</div>
-						</a>
-
-						<div class="dropdown-menu dropdown-menu-end" style="min-width: 280px;">
-
-							<div class="px-3 py-0">
-
-								<div class="d-flex align-items-center mb-3">
-
-									<div class="avatar rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-3" style="width:55px;height:55px;font-size:18px;font-weight:bold;">
-
-										{% if app.user %}
-											{{ app.user.firstname|first|upper }}{{ app.user.lastname|first|upper }}
-										{% else %}
-											U
-										{% endif %}
-									</div>
-
-									<div>
-										<h6 class="mb-1">
-											{{ app.user.firstname ? app.user.firstname : '---' }}
-											{{ app.user.lastname ? app.user.lastname : '---' }}
-										</h6>
-										<small class="text-muted">
-											Connecté
-										</small>
-									</div>
-								</div>
-							</div>
-
-							<div class="dropdown-divider"></div>
-							{% if is_granted('ROLE_ADMIN') %}
-								<div class="dropdown-item py-1">
-									<small class="text-muted">
-										<strong>Username :</strong>
-									</small>
-									<span class="fw-semibold">{{ app.user.username ? app.user.username : '---' }}</span>
-								</div>
-							{% endif %}
-
-
-							<div class="dropdown-item py-1">
-								<small class="text-muted">
-									<strong>Rôle :</strong>
-								</small>
-
-								{% if 'ROLE_SUPER_ADMIN' in app.user.roles %}
-									<span class="fw-semibold text-danger">Super Administrateur</span>
-								{% elseif 'ROLE_ADMIN' in app.user.roles %}
-									<span class="fw-semibold text-primary">Administrateur</span>
-								{% elseif 'ROLE_ELEVE' in app.user.roles %}
-									<span class="fw-semibold text-success">Eleve</span>
-								{% elseif 'ROLE_PROFESSEUR' in app.user.roles %}
-									<span class="fw-semibold text-success">Professeur</span>
-								{% elseif 'ROLE_USER' in app.user.roles %}
-									<span class="fw-semibold text-success">Utilisateur</span>
-								{% else %}
-									<span class="fw-semibold text-secondary">Non défini</span>
-								{% endif %}
-							</div>
-
-							<div class="dropdown-divider"></div>
-							{% if is_granted('ROLE_ADMIN') %}
-								<a href="{{ path('app_user_show', {'id': app.user.id}) }}" class="dropdown-item">
-									<i class="ti ti-user-circle me-2"></i>
-									Mon profil
-								</a>
-							{% endif %}
-
-							<a href="{{ path('app_logout') }}" class="dropdown-item text-danger">
-								<i class="ti ti-logout-2 me-2"></i>
-								Déconnexion
-							</a>
-						</div>
-
-					</div>
-				</div>
-
-			</div>
-		</div>
-	</header>
-	<div style="height:72px; visibility:hidden;"></div>
-	<script>
-		(() => {
+                                {% endif %}
+                                {% for raccourci in raccourcis %}
+                                    <div class="col-4">
+                                        <a class="dropdown-item border border-dashed rounded text-center py-2 text-wrap" href="{{ path(raccourci.route) }}">
+                                            <span class="avatar-sm d-block mx-auto mb-1">
+                                                <span class="avatar-title bg-primary-subtle text-primary rounded-circle">
+                                                    <i class="fs-18" data-lucide="{{ raccourci.icone }}">
+                                                    </i>
+                                                </span>
+                                            </span>
+                                            <span class="align-middle fw-medium">
+                                                {{ raccourci.libelle }}
+                                            </span>
+                                        </a>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <!-- end dropdown-->
+                </div>
+                <!-- end topbar item-->
+                <!-- Theme Mode Dropdown -->
+                <div class="topbar-item">
+                    <div class="dropdown">
+                        <button aria-expanded="false" aria-haspopup="false" class="topbar-link" data-bs-offset="0,24" data-bs-toggle="dropdown" type="button">
+                            <i class="fs-xxl" data-lucide="sun">
+                            </i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end thememode-dropdown">
+                            <li>
+                                <label class="dropdown-item">
+                                    <i class="align-middle me-1 fs-16" data-lucide="sun">
+                                    </i>
+                                    <span class="align-middle">
+                                        Light
+                                    </span>
+                                    <input class="form-check-input" name="data-bs-theme" type="radio" value="light"/>
+                                </label>
+                            </li>
+                            <li>
+                                <label class="dropdown-item">
+                                    <i class="align-middle me-1 fs-16" data-lucide="moon">
+                                    </i>
+                                    <span class="align-middle">
+                                        Dark
+                                    </span>
+                                    <input class="form-check-input" name="data-bs-theme" type="radio" value="dark"/>
+                                </label>
+                            </li>
+                            <li>
+                                <label class="dropdown-item">
+                                    <i class="align-middle me-1 fs-16" data-lucide="monitor-cog">
+                                    </i>
+                                    <span class="align-middle">
+                                        System
+                                    </span>
+                                    <input class="form-check-input" name="data-bs-theme" type="radio" value="system"/>
+                                </label>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                <!-- Light/Dark Mode Button -->
+                <div class="topbar-item d-none">
+                    <button class="topbar-link" id="light-dark-mode" type="button">
+                        <i class="fs-xxl mode-light-moon" data-lucide="moon">
+                        </i>
+                    </button>
+                </div>
+                <!-- User Dropdown -->
+                <div class="topbar-item nav-user">
+                    <div class="dropdown">
+                        <a aria-expanded="false" aria-haspopup="false" class="topbar-link dropdown-toggle drop-arrow-none px-2 d-flex align-items-center" data-bs-offset="0,19" data-bs-toggle="dropdown" href="#!">
+                            <!-- Avatar -->
+                            <div class="avatar avatar-sm rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-2" style="width:40px;height:40px;font-weight:600;font-size:15px;">
+                                {% if app.user %}
+                                    {{ app.user.firstname|first|upper ? app.user.firstname|first|upper : '' }}{{ app.user.lastname|first|upper ? app.user.lastname|first|upper : '' }}
+                                {% else %}
+                                    U
+                                {% endif %}
+                            </div>
+                            <!-- Nom -->
+                            <div class="d-lg-flex align-items-center gap-1 d-none">
+                                <h5 class="my-0">
+                                    {% if 'ROLE_ADMIN' in app.user.roles %}
+                                        <span class="fw-semibold text-success">
+                                            Admin
+                                        </span>
+                                    {% elseif 'ROLE_ELEVE' in app.user.roles %}
+                                        <span class="fw-semibold text-success">
+                                            Elève
+                                        </span>
+                                    {% elseif 'ROLE_PROFESSEUR' in app.user.roles %}
+                                        <span class="fw-semibold text-success">
+                                            Professeur
+                                        </span>
+                                    {% elseif 'ROLE_USER' in app.user.roles %}
+                                        <span class="fw-semibold text-success">
+                                            Utilisateur
+                                        </span>
+                                    {% else %}
+                                        <span class="fw-semibold text-secondary">
+                                        </span>
+                                    {% endif %}
+                                </h5>
+                                {#
+        <i class="ti ti-chevron-down align-middle">
+        </i>
+        #}
+                            </div>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end" style="min-width: 280px;">
+                            <div class="px-3 py-0">
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="avatar rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-3" style="width:55px;height:55px;font-size:18px;font-weight:bold;">
+                                        {% if app.user %}
+                                            {{ app.user.firstname|first|upper }}{{ app.user.lastname|first|upper }}
+                                        {% else %}
+                                            U
+                                        {% endif %}
+                                    </div>
+                                    <div>
+                                        <h6 class="mb-1">
+                                            {{ app.user.firstname ? app.user.firstname : '---' }}
+                                                                            {{ app.user.lastname ? app.user.lastname : '---' }}
+                                        </h6>
+                                        <small class="text-muted">
+                                            Connecté
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="dropdown-divider">
+                            </div>
+                            {% if is_granted('ROLE_ADMIN') %}
+                                <div class="dropdown-item py-1">
+                                    <small class="text-muted">
+                                        <strong>
+                                            Username :
+                                        </strong>
+                                    </small>
+                                    <span class="fw-semibold">
+                                        {{ app.user.username ? app.user.username : '---' }}
+                                    </span>
+                                </div>
+                            {% endif %}
+                            <div class="dropdown-item py-1">
+                                <small class="text-muted">
+                                    <strong>
+                                        Rôle :
+                                    </strong>
+                                </small>
+                                {% if 'ROLE_SUPER_ADMIN' in app.user.roles %}
+                                    <span class="fw-semibold text-danger">
+                                        Super Administrateur
+                                    </span>
+                                {% elseif 'ROLE_ADMIN' in app.user.roles %}
+                                    <span class="fw-semibold text-primary">
+                                        Administrateur
+                                    </span>
+                                {% elseif 'ROLE_ELEVE' in app.user.roles %}
+                                    <span class="fw-semibold text-success">
+                                        Eleve
+                                    </span>
+                                {% elseif 'ROLE_PROFESSEUR' in app.user.roles %}
+                                    <span class="fw-semibold text-success">
+                                        Professeur
+                                    </span>
+                                {% elseif 'ROLE_USER' in app.user.roles %}
+                                    <span class="fw-semibold text-success">
+                                        Utilisateur
+                                    </span>
+                                {% else %}
+                                    <span class="fw-semibold text-secondary">
+                                        Non défini
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <div class="dropdown-divider">
+                            </div>
+                            {% if is_granted('ROLE_ADMIN') %}
+                                <a class="dropdown-item" href="{{ path('app_user_show', {'id': app.user.id}) }}">
+                                    <i class="ti ti-user-circle me-2">
+                                    </i>
+                                    Mon profil
+                                </a>
+                            {% endif %}
+                            <a class="dropdown-item text-danger" href="{{ path('app_logout') }}">
+                                <i class="ti ti-logout-2 me-2">
+                                </i>
+                                Déconnexion
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+    <div style="height:72px; visibility:hidden;">
+    </div>
+    <script>
+  (() => {
 			const badge = document.getElementById('messaging-unread');
 			const link = document.getElementById('messaging-notification');
 			let pending = false;
@@ -445,4 +762,5 @@
 			setInterval(refreshMessages, 30000);
 			document.addEventListener('visibilitychange', refreshMessages);
 		})();
-	</script>
+ </script>
+</div>

@@ -10,6 +10,7 @@ use App\Form\PersonnelType;
 use App\Repository\EcoleRepository;
 use App\Repository\FonctionRepository;
 use App\Repository\PersonnelRepository;
+use App\Repository\ProfesseurRepository;
 use App\Security\PersonnelVoter;
 use App\Service\PasswordGenerator;
 use App\Service\UsernameGenerator;
@@ -30,37 +31,112 @@ use Symfony\Component\String\Slugger\SluggerInterface;
 final class PersonnelController extends AbstractController
 {
     #[Route('', name: 'index', methods: ['GET'])]
-    public function index(Request $request, PersonnelRepository $personnels, FonctionRepository $fonctions, EcoleRepository $ecoles): Response
+    public function index(
+        Request $request,
+        PersonnelRepository $personnels,
+        ProfesseurRepository $professeurs,
+        FonctionRepository $fonctions,
+        EcoleRepository $ecoles,
+    ): Response
     {
         $this->denyAccessUnlessGranted(PersonnelVoter::LISTE);
         $admin = $this->isGranted('ROLE_ADMIN');
         $moi = $this->utilisateur();
+        $portee = $admin ? null : ($moi->getEcole() ? [$moi->getEcole()] : []);
 
         $ecole = null;
         if ($admin && ctype_digit($request->query->getString('ecole'))) {
             $ecole = $ecoles->find((int) $request->query->getString('ecole'));
         }
-        $fonctionId = ctype_digit($request->query->getString('fonction')) ? (int) $request->query->getString('fonction') : null;
+        $fonctionFiltre = $request->query->getString('fonction');
+        $fonctionId = ctype_digit($fonctionFiltre) ? (int) $fonctionFiltre : null;
+        $enseignantsSeulement = $fonctionFiltre === 'enseignant';
 
-        $liste = $personnels->rechercher(
-            $admin ? null : ($moi->getEcole() ? [$moi->getEcole()] : []),
+        $terme = trim($request->query->getString('q'));
+        $statut = $request->query->getString('statut');
+        $liste = $enseignantsSeulement ? [] : $personnels->rechercher(
+            $portee,
             $ecole,
             $fonctionId,
-            $request->query->getString('statut'),
-            $request->query->getString('q'),
+            $statut,
+            $terme,
         );
+        $professeursLies = [];
+        foreach ($liste as $personnel) {
+            $professeurLie = $personnel->getUser()?->getProfesseur();
+            if ($professeurLie !== null && $professeurLie->getEcole()?->getId() === $personnel->getEcole()?->getId()) {
+                $professeursLies[$professeurLie->getId()] = true;
+            }
+        }
+
+        $lignesEnseignants = [];
+        if ($fonctionId === null && ($portee === null || $portee !== [])) {
+            $requeteProfesseurs = $professeurs->createQueryBuilder('professeur')
+                ->leftJoin('professeur.user', 'compte')
+                ->addSelect('compte')
+                ->andWhere('(professeur.deleted = false OR professeur.deleted IS NULL)')
+                ->orderBy('professeur.nom', 'ASC')
+                ->addOrderBy('professeur.prenom', 'ASC');
+            if ($portee !== null) {
+                $requeteProfesseurs->andWhere('professeur.ecole IN (:portee)')->setParameter('portee', $portee);
+            }
+            if ($ecole !== null) {
+                $requeteProfesseurs->andWhere('professeur.ecole = :ecole')->setParameter('ecole', $ecole);
+            }
+            if ($statut === '1' || $statut === '0') {
+                $requeteProfesseurs->andWhere('professeur.enabled = :actif')->setParameter('actif', $statut === '1');
+            }
+            if ($terme !== '') {
+                $requeteProfesseurs
+                    ->andWhere('(professeur.matricule LIKE :terme OR professeur.nom LIKE :terme OR professeur.postnom LIKE :terme OR professeur.prenom LIKE :terme OR professeur.email LIKE :terme OR professeur.phone LIKE :terme)')
+                    ->setParameter('terme', '%'.addcslashes($terme, '%_\\').'%');
+            }
+            foreach ($requeteProfesseurs->getQuery()->getResult() as $professeur) {
+                if (!isset($professeursLies[$professeur->getId()])) {
+                    $lignesEnseignants[] = $professeur;
+                }
+            }
+        }
+
+        $membres = [];
+        foreach ($liste as $personnel) {
+            $membres[] = ['personnel' => $personnel, 'professeur' => null, 'nom' => $personnel->getNomComplet()];
+        }
+        foreach ($lignesEnseignants as $professeur) {
+            $membres[] = [
+                'personnel' => null,
+                'professeur' => $professeur,
+                'nom' => trim($professeur->getNom().' '.$professeur->getPostnom().' '.$professeur->getPrenom()),
+            ];
+        }
+        usort($membres, static fn (array $a, array $b): int => strcasecmp($a['nom'], $b['nom']));
 
         return $this->render('personnel/index.html.twig', [
-            'personnels' => $liste,
+            'personnels' => $membres,
             'fonctions' => $admin ? $fonctions->toutes() : $fonctions->queryAssignables(false)->getQuery()->getResult(),
             'ecoles' => $admin ? $ecoles->findBy(['deleted' => false], ['nom' => 'ASC']) : [],
             'filtres' => [
                 'ecole' => $ecole?->getId(),
-                'fonction' => $fonctionId,
-                'statut' => $request->query->getString('statut'),
-                'q' => $request->query->getString('q'),
+                'fonction' => $fonctionFiltre,
+                'statut' => $statut,
+                'q' => $terme,
             ],
             'admin' => $admin,
+        ]);
+    }
+
+    #[Route('/{id}', name: 'show', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function show(Personnel $personnel): Response
+    {
+        $this->controlerFiche($personnel, PersonnelVoter::VOIR);
+        $professeur = $personnel->getUser()?->getProfesseur();
+        if ($professeur?->getEcole()?->getId() !== $personnel->getEcole()?->getId()) {
+            $professeur = null;
+        }
+
+        return $this->render('personnel/show.html.twig', [
+            'personnel' => $personnel,
+            'professeur' => $professeur,
         ]);
     }
 

@@ -5,8 +5,8 @@
     {{ parent() }}
     <style>
         /* =====================================================
-                                                                   DISPOSITION GÉNÉRALE
-                                                                ===================================================== */
+                                                                                                                           DISPOSITION GÉNÉRALE
+                                                                                                                        ===================================================== */
 
         .finance-summary-layout {
             display: flex;
@@ -46,8 +46,8 @@
         }
 
         /* =====================================================
-                                                                   GRILLE DES CARTES
-                                                                ===================================================== */
+                                                                                                                           GRILLE DES CARTES
+                                                                                                                        ===================================================== */
 
         .finance-cards {
             flex: 1 1 0;
@@ -65,8 +65,8 @@
         }
 
         /* =====================================================
-                                                                   CARTE FINANCIÈRE
-                                                                ===================================================== */
+                                                                                                                           CARTE FINANCIÈRE
+                                                                                                                        ===================================================== */
 
         .finance-card {
             position: relative;
@@ -523,7 +523,7 @@
                 {% elseif vue == 'configuration' %}
                     <div class="d-flex gap-2 flex-wrap mb-3" aria-label="Type de configuration">
                         <a href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'frais'}) }}" class="btn {{ section == 'frais' ? 'btn-success' : 'btn-outline-secondary' }}" {% if section == 'frais' %}aria-current="page"{% endif %}>Configuration des frais</a>
-                        <a href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'personnel'}) }}" class="btn {{ section == 'personnel' ? 'btn-success' : 'btn-outline-secondary' }}" {% if section == 'personnel' %}aria-current="page"{% endif %}>Configurer personnel</a>
+                        <a href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'personnel'}) }}" class="btn {{ section == 'personnel' ? 'btn-success' : 'btn-outline-secondary' }}" {% if section == 'personnel' %}aria-current="page"{% endif %}>Configuration paiement du personnel</a>
                     </div>
                     <div class="d-flex gap-2 flex-wrap mb-3" aria-label="Liste des configurations">
                         <a href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: section, liste: 'index'}) }}" class="btn {{ liste_configuration == 'index' ? 'btn-secondary' : 'btn-outline-secondary' }}" {% if liste_configuration == 'index' %}aria-current="page"{% endif %}>Index</a>
@@ -532,53 +532,118 @@
                     {% if liste_configuration == 'index' %}
                         {% if section == 'frais' %}
                             <div class="card mb-3">
-                                <div class="card-header"><h5 class="mb-0">Configuration des frais</h5></div>
+                                <div class="card-header"><h5 class="mb-0">Frais de l’établissement</h5></div>
                                 <div class="card-body">
                                     <p class="small text-muted">Configurer un frais ne modifie pas la caisse. Seul un paiement validé est encaissé.</p>
-                                    <form method="post">
+                                    {% set inscriptionSelectionnee = frais_pour_formulaire.inscription or (modification and modification.categorie == 'inscription') %}
+                                    {% set scolaireSelectionne = frais_pour_formulaire.scolaire or (modification and modification.categorie == 'scolaire') %}
+                                    {% set autreSelectionne = frais_pour_formulaire.autre is not empty or (modification and modification.categorie == 'autre') %}
+                                    <form method="post" id="form-frais-groupe">
                                         <input type="hidden" name="_token" value="{{ csrf_token('finance_frais') }}">
                                         <input type="hidden" name="action" value="frais">
                                         <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
                                         <input type="hidden" name="vue" value="configuration">
-                                        {% if modification %}<input type="hidden" name="configuration_id" value="{{ modification.id }}">{% endif %}
-                                        <div class="row">
-                                            <div class="col-md-6 mb-2">
-                                                {% if modification %}
-                                                    <input type="hidden" name="ecole" value="{{ modification.ecole.id }}">
-                                                    <input class="form-control" value="{{ modification.ecole.nom }}" aria-label="École" readonly>
-                                                {% elseif ecole %}
-                                                    <input type="hidden" name="ecole" value="{{ ecole.id }}">
-                                                    <input class="form-control" value="{{ ecole.nom }}" aria-label="École" readonly>
+                                        <div class="mb-3">
+                                            <label class="form-label" for="frais-ecole">Établissement</label>
+                                            {% if ecole_formulaire %}
+                                                <input type="hidden" name="ecole" value="{{ ecole_formulaire.id }}">
+                                                <input id="frais-ecole" class="form-control" value="{{ ecole_formulaire.nom }}" readonly>
+                                            {% else %}
+                                                <select id="frais-ecole" name="ecole" class="form-select" required>
+                                                    <option value="">Sélectionner un établissement</option>
+                                                    {% for item in ecoles %}
+                                                        <option value="{{ item.id }}">{{ item.nom }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            {% endif %}
+                                        </div>
+
+                                        <div class="row g-2 mb-3">
+                                            <div class="col-md-4">
+                                                <label class="form-check border rounded p-3 h-100" for="frais-type-inscription">
+                                                    <input class="form-check-input frais-type-check" type="checkbox" name="types[]" value="inscription" id="frais-type-inscription" data-panel="frais-panel-inscription" {{ inscriptionSelectionnee ? 'checked' : '' }}>
+                                                    <span class="form-check-label fw-semibold ms-1">Frais d’inscription</span>
+                                                </label>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-check border rounded p-3 h-100" for="frais-type-scolaire">
+                                                    <input class="form-check-input frais-type-check" type="checkbox" name="types[]" value="scolaire" id="frais-type-scolaire" data-panel="frais-panel-scolaire" {{ scolaireSelectionne ? 'checked' : '' }}>
+                                                    <span class="form-check-label fw-semibold ms-1">Frais scolaire</span>
+                                                </label>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-check border rounded p-3 h-100" for="frais-type-autre">
+                                                    <input class="form-check-input frais-type-check" type="checkbox" name="types[]" value="autre" id="frais-type-autre" data-panel="frais-panel-autre" {{ autreSelectionne ? 'checked' : '' }}>
+                                                    <span class="form-check-label fw-semibold ms-1">Autres frais</span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div id="frais-panel-inscription" class="border rounded p-3 mb-2 {{ inscriptionSelectionnee ? '' : 'd-none' }}">
+                                            <h6>Frais d’inscription</h6>
+                                            {% set fraisInscription = frais_pour_formulaire.inscription %}
+                                            <input type="hidden" name="frais[inscription][id]" value="{{ fraisInscription ? fraisInscription.id : '' }}">
+                                            <div class="row g-2">
+                                                <div class="col-md-6"><label class="form-label" for="frais-inscription-libelle">Libellé</label><input id="frais-inscription-libelle" name="frais[inscription][libelle]" class="form-control" maxlength="150" value="{{ fraisInscription ? fraisInscription.libelle : 'Frais d’inscription' }}" required {{ inscriptionSelectionnee ? '' : 'disabled' }}></div>
+                                                <div class="col-md-3"><label class="form-label" for="frais-inscription-montant">Montant</label><input id="frais-inscription-montant" name="frais[inscription][montant]" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" value="{{ fraisInscription ? fraisInscription.montant : '' }}" required {{ inscriptionSelectionnee ? '' : 'disabled' }}></div>
+                                                <div class="col-md-3"><label class="form-label" for="frais-inscription-devise">Devise</label><select id="frais-inscription-devise" name="frais[inscription][devise]" class="form-select" {{ inscriptionSelectionnee ? '' : 'disabled' }}><option value="USD" {{ not fraisInscription or fraisInscription.devise == 'USD' ? 'selected' : '' }}>USD</option><option value="CDF" {{ fraisInscription and fraisInscription.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
+                                            </div>
+                                        </div>
+
+                                        <div id="frais-panel-scolaire" class="border rounded p-3 mb-2 {{ scolaireSelectionne ? '' : 'd-none' }}">
+                                            <h6>Frais scolaire</h6>
+                                            {% set fraisScolaire = frais_pour_formulaire.scolaire %}
+                                            <input type="hidden" name="frais[scolaire][id]" value="{{ fraisScolaire ? fraisScolaire.id : '' }}">
+                                            <div class="row g-2">
+                                                <div class="col-md-5"><label class="form-label" for="frais-scolaire-libelle">Libellé</label><input id="frais-scolaire-libelle" name="frais[scolaire][libelle]" class="form-control" maxlength="150" value="{{ fraisScolaire ? fraisScolaire.libelle : 'Frais scolaire' }}" required {{ scolaireSelectionne ? '' : 'disabled' }}></div>
+                                                <div class="col-md-2"><label class="form-label" for="frais-scolaire-montant">Montant</label><input id="frais-scolaire-montant" name="frais[scolaire][montant]" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" value="{{ fraisScolaire ? fraisScolaire.montant : '' }}" required {{ scolaireSelectionne ? '' : 'disabled' }}></div>
+                                                <div class="col-md-2"><label class="form-label" for="frais-scolaire-devise">Devise</label><select id="frais-scolaire-devise" name="frais[scolaire][devise]" class="form-select" {{ scolaireSelectionne ? '' : 'disabled' }}><option value="USD" {{ not fraisScolaire or fraisScolaire.devise == 'USD' ? 'selected' : '' }}>USD</option><option value="CDF" {{ fraisScolaire and fraisScolaire.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
+                                                <div class="col-md-3"><label class="form-label" for="frais-tranches">Tranches</label><input id="frais-tranches" name="frais[scolaire][tranches]" class="form-control" value="{{ fraisScolaire and fraisScolaire.tranches ? fraisScolaire.tranches|join(', ') : '' }}" placeholder="250, 100, 50" aria-describedby="frais-tranches-help" {{ scolaireSelectionne ? '' : 'disabled' }}></div>
+                                            </div>
+                                            <small id="frais-tranches-help" class="text-muted">Facultatif. Montants séparés par des virgules ; leur total doit être égal au frais. Les paiements sont affectés dans l’ordre.</small>
+                                        </div>
+
+                                        <div id="frais-panel-autre" class="border rounded p-3 mb-2 {{ autreSelectionne ? '' : 'd-none' }}">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <h6 class="mb-0">Autres frais liés à l’établissement</h6>
+                                                <button type="button" class="btn btn-sm btn-outline-primary" id="ajouter-autre-frais" aria-label="Ajouter un autre frais" title="Ajouter un autre frais"><i class="ti ti-plus"></i></button>
+                                            </div>
+                                            <div id="lignes-autres-frais">
+                                                {% if frais_pour_formulaire.autre is not empty %}
+                                                    {% for fraisAutre in frais_pour_formulaire.autre %}
+                                                        <div class="row g-2 align-items-end autre-frais-ligne mb-2">
+                                                            <input type="hidden" name="frais[autre][{{ loop.index0 }}][id]" value="{{ fraisAutre.id }}">
+                                                            <input type="hidden" name="frais[autre][{{ loop.index0 }}][nouveau]" value="0">
+                                                            <div class="col-md-6"><label class="form-label">Libellé</label><input name="frais[autre][{{ loop.index0 }}][libelle]" class="form-control" maxlength="150" value="{{ fraisAutre.libelle }}" required {{ autreSelectionne ? '' : 'disabled' }}></div>
+                                                            <div class="col-md-3"><label class="form-label">Montant</label><input name="frais[autre][{{ loop.index0 }}][montant]" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" value="{{ fraisAutre.montant }}" required {{ autreSelectionne ? '' : 'disabled' }}></div>
+                                                            <div class="col-md-2"><label class="form-label">Devise</label><select name="frais[autre][{{ loop.index0 }}][devise]" class="form-select" {{ autreSelectionne ? '' : 'disabled' }}><option value="USD" {{ fraisAutre.devise == 'USD' ? 'selected' : '' }}>USD</option><option value="CDF" {{ fraisAutre.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
+                                                            <div class="col-md-1"></div>
+                                                        </div>
+                                                    {% endfor %}
                                                 {% else %}
-                                                    <select name="ecole" class="form-select" required>
-                                                        <option value="">École concernée</option>
-                                                        {% for item in ecoles %}
-                                                            <option value="{{ item.id }}">{{ item.nom }}</option>
-                                                        {% endfor %}
-                                                    </select>
+                                                    <div class="row g-2 align-items-end autre-frais-ligne mb-2">
+                                                        <input type="hidden" name="frais[autre][0][id]" value="">
+                                                        <input type="hidden" name="frais[autre][0][nouveau]" value="0">
+                                                        <div class="col-md-6"><label class="form-label">Libellé</label><input name="frais[autre][0][libelle]" class="form-control" maxlength="150" value="Autres frais" required disabled></div>
+                                                        <div class="col-md-3"><label class="form-label">Montant</label><input name="frais[autre][0][montant]" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" required disabled></div>
+                                                        <div class="col-md-2"><label class="form-label">Devise</label><select name="frais[autre][0][devise]" class="form-select" disabled><option value="USD" selected>USD</option><option value="CDF">CDF</option></select></div>
+                                                        <div class="col-md-1"><button type="button" class="btn btn-outline-danger btn-sm retirer-autre-frais" aria-label="Retirer ce frais" title="Retirer ce frais"><i class="ti ti-trash"></i></button></div>
+                                                    </div>
                                                 {% endif %}
                                             </div>
-
-                                            <div class="col-md-6 mb-2">
-                                                <input name="libelle" class="form-control" placeholder="Libellé du frais" maxlength="150" value="{{ modification ? modification.libelle : '' }}" required>
-                                            </div>
+                                            <template id="modele-autre-frais">
+                                                <div class="row g-2 align-items-end autre-frais-ligne mb-2">
+                                                    <input type="hidden" name="frais[autre][__index__][id]" value="">
+                                                    <input type="hidden" name="frais[autre][__index__][nouveau]" value="1">
+                                                    <div class="col-md-6"><label class="form-label">Libellé</label><input name="frais[autre][__index__][libelle]" class="form-control" maxlength="150" placeholder="Autre frais" required></div>
+                                                    <div class="col-md-3"><label class="form-label">Montant</label><input name="frais[autre][__index__][montant]" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" required></div>
+                                                    <div class="col-md-2"><label class="form-label">Devise</label><select name="frais[autre][__index__][devise]" class="form-select"><option value="USD">USD</option><option value="CDF">CDF</option></select></div>
+                                                    <div class="col-md-1"><button type="button" class="btn btn-outline-danger btn-sm retirer-autre-frais" aria-label="Retirer ce frais" title="Retirer ce frais"><i class="ti ti-trash"></i></button></div>
+                                                </div>
+                                            </template>
                                         </div>
-                                        <div class="row g-2">
-                                            <div class="col-md-4">
-                                                <select name="categorie" class="form-select">
-                                                    <option value="inscription" {{ modification and modification.categorie == 'inscription' ? 'selected' : '' }}>Frais d'inscription</option>
-                                                    <option value="scolaire" {{ modification and modification.categorie == 'scolaire' ? 'selected' : '' }}>Frais scolaire</option>
-                                                    <option value="autre" {{ modification and modification.categorie == 'autre' ? 'selected' : '' }}>Autres frais</option>
-                                                </select>
-                                            </div>
-                                            <div class="col-md-4"><input name="montant" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" placeholder="Montant" value="{{ modification ? modification.montant : '' }}" required></div>
-                                            <div class="col-md-4">
-                                                <select name="devise" class="form-select"><option {{ modification and modification.devise == 'USD' ? 'selected' : '' }}>USD</option><option {{ modification and modification.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select>
-                                            </div>
-                                        </div>
-                                        {% if modification %}<p class="small text-muted mt-2 mb-0">La modification du montant affecte les soldes de ce frais. Sa catégorie et sa devise ne peuvent plus être modifiées après un paiement.</p>{% endif %}
-                                        <button class="btn btn-primary mt-3">{{ modification ? 'Enregistrer les modifications' : 'Enregistrer' }}</button>
-                                        {% if modification %}<a class="btn btn-outline-secondary mt-3" href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'frais'}) }}">Annuler</a>{% endif %}
+                                        <p class="small text-muted mt-2 mb-0">La modification du montant affecte les soldes du frais. Après un paiement, sa catégorie, sa devise et ses tranches sont verrouillées.</p>
+                                        <button class="btn btn-primary mt-3"><i class="ti ti-device-floppy me-1"></i>Enregistrer les frais sélectionnés</button>
                                     </form>
                                 </div>
                             </div>
@@ -586,19 +651,41 @@
                                 <div class="card-header"><h5 class="mb-0">Index des frais</h5></div>
                                 <div class="table-responsive">
                                     <table class="table table-custom table-hover mb-0">
-                                        <thead><tr><th>École</th><th>Libellé</th><th>Catégorie</th><th>Montant</th><th>Configuré par</th><th>Action</th></tr></thead>
+                                        <thead><tr><th>Établissement</th>
+                                                <th>Libellé</th><th>Montant</th>
+                                                <th>Tranche</th>
+                                                <th class="text-end">Actions</th>
+                                            </tr>
+                                        </thead>
                                         <tbody>
-                                            {% for f in frais %}
+                                            {% for groupe in frais_par_ecole %}
                                                 <tr>
-                                                    <td>{{ f.ecole.nom }}</td>
-                                                    <td>{{ f.libelle }}</td>
-                                                    <td>{{ f.categorie }}</td>
-                                                    <td>{{ f.montant }} {{ f.devise }}</td>
-                                                    <td>{{ f.createdBy ? f.createdBy.firstname ~ ' ' ~ f.createdBy.lastname : '—' }}</td>
-                                                    <td><a class="btn btn-sm btn-outline-primary" href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'frais', modifier: f.id}) }}">Modifier</a></td>
+                                                    <td class="align-top">{{ groupe.ecole.nom }}</td>
+                                                    <td>{% for f in groupe.frais %}
+                                                            <div class="py-1 border-bottom">{{ f.libelle }}</div>
+                                                        {% endfor %}
+                                                    </td>
+                                                    <td>{% for f in groupe.frais %}<div class="py-1 border-bottom text-nowrap">{{ f.montant|number_format(2, ',', ' ') }} {{ f.devise }}</div>{% endfor %}</td>
+                                                    <td>{% for f in groupe.frais %}<div class="py-1 border-bottom text-nowrap">{{ f.tranches ? f.tranches|join(' + ') ~ ' ' ~ f.devise : '—' }}</div>{% endfor %}</td>
+                                                    <td class="text-end align-top">
+                                                        {% for f in groupe.frais %}
+                                                            <div class="py-1 border-bottom d-flex justify-content-end gap-1">
+                                                                <a class="btn btn-sm btn-outline-primary" href="{{ path('app_finance_index', {ecole: groupe.ecole.id, vue: 'configuration', section: 'frais', modifier: f.id}) }}" aria-label="Modifier {{ f.libelle }}" title="Modifier"><i class="ti ti-edit"></i></a>
+                                                                <form method="post" onsubmit="return confirm('Supprimer le frais « {{ f.libelle|e('js') }} » ?');">
+                                                                    <input type="hidden" name="_token" value="{{ csrf_token('finance_supprimer_frais') }}">
+                                                                    <input type="hidden" name="action" value="supprimer_frais">
+                                                                    <input type="hidden" name="configuration_id" value="{{ f.id }}">
+                                                                    <input type="hidden" name="ecole" value="{{ groupe.ecole.id }}">
+                                                                    <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
+                                                                    <input type="hidden" name="vue" value="configuration">
+                                                                    <button class="btn btn-sm btn-outline-danger" aria-label="Supprimer {{ f.libelle }}" title="Supprimer"><i class="ti ti-trash"></i></button>
+                                                                </form>
+                                                            </div>
+                                                        {% endfor %}
+                                                    </td>
                                                 </tr>
                                             {% else %}
-                                                <tr><td colspan="6" class="text-center text-muted py-4">Aucun frais configuré.</td></tr>
+                                                <tr><td colspan="5" class="text-center text-muted py-4">Aucun frais configuré.</td></tr>
                                             {% endfor %}
                                         </tbody>
                                     </table>
@@ -606,30 +693,85 @@
                             </div>
                         {% else %}
                             <div class="card">
-                                <div class="card-header"><h5 class="mb-0">Rémunération du personnel</h5></div>
+                                <div class="card-header"><h5 class="mb-0">{{ modification and modification.cibleType == 'agent' ? 'Rémunération individuelle' : 'Politique de rémunération par fonction' }}</h5></div>
                                 <div class="card-body">
-                                    <p class="small text-muted">Cette configuration fixe le montant payé à un agent. Elle ne modifie pas la caisse tant qu’aucun paiement n’est enregistré.</p>
+                                    {% if modification and modification.cibleType == 'agent' %}
+                                        <p class="small text-muted">Ancienne configuration individuelle. Une politique de fonction permet maintenant de configurer plusieurs agents à la fois.</p>
+                                    {% else %}
+                                        <p class="small text-muted">Le montant constitue la base mensuelle. La caisse ne change qu’après un paiement validé.</p>
+                                    {% endif %}
                                     <form method="post">
                                         <input type="hidden" name="_token" value="{{ csrf_token('finance_remuneration') }}">
                                         <input type="hidden" name="action" value="remuneration">
                                         <input type="hidden" name="filtre_ecole" value="{{ filtre }}">
                                         <input type="hidden" name="section" value="personnel">
-                                        {% if modification %}
+                                        {% if modification and modification.cibleType == 'agent' %}
                                             <input type="hidden" name="configuration_id" value="{{ modification.id }}">
                                             <p>Agent : <strong>{{ modification.beneficiaireLabel }}</strong> · {{ modification.ecole.nom }}</p>
+                                            <input type="hidden" name="personnel" value="{{ modification.professeur ? 'prof-' ~ modification.professeur.id : (modification.fiche ? 'fiche-' ~ modification.fiche.id : 'user-' ~ modification.personnel.id) }}">
+                                            <div class="row g-2">
+                                                <div class="col-md-5"><label class="form-label">Libellé</label><input name="libelle" class="form-control" maxlength="150" value="{{ modification.libelle }}" required></div>
+                                                <div class="col-md-4"><label class="form-label">Montant</label><input name="montant" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" value="{{ modification.montant }}" required></div>
+                                                <div class="col-md-3"><label class="form-label">Devise</label><select name="devise" class="form-select"><option value="USD" {{ modification.devise == 'USD' ? 'selected' : '' }}>USD</option><option value="CDF" {{ modification.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
+                                            </div>
                                         {% else %}
-                                            <input type="hidden" name="personnel" id="remuneration-personnel" required>
-                                            <input type="search" id="recherche-remuneration" class="form-control" placeholder="Rechercher par matricule, nom, postnom ou prénom" autocomplete="off">
-                                            <div id="resultats-remuneration" class="list-group mt-2"></div>
-                                            <p class="small mt-2 mb-2" id="agent-remuneration">Aucun agent sélectionné.</p>
+                                            {% if modification %}<input type="hidden" name="configuration_id" value="{{ modification.id }}">{% endif %}
+                                            <div class="row g-2 mb-2">
+                                                <div class="col-md-3">
+                                                    <label class="form-label" for="politique-ecole">Établissement</label>
+                                                    {% if modification %}
+                                                        <input type="hidden" name="ecole" value="{{ modification.ecole.id }}">
+                                                        <input id="politique-ecole" class="form-control" value="{{ modification.ecole.nom }}" readonly>
+                                                    {% elseif ecole %}
+                                                        <input type="hidden" name="ecole" value="{{ ecole.id }}">
+                                                        <input id="politique-ecole" class="form-control" value="{{ ecole.nom }}" readonly>
+                                                    {% else %}
+                                                        <select id="politique-ecole" name="ecole" class="form-select" required>
+                                                            <option value="">Sélectionner un établissement</option>
+                                                            {% for item in ecoles %}<option value="{{ item.id }}">{{ item.nom }}</option>{% endfor %}
+                                                        </select>
+                                                    {% endif %}
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label" for="politique-cible">Profil</label>
+                                                    <select id="politique-cible" name="cible_type" class="form-select" required>
+                                                        <option value="enseignant" {{ modification and modification.cibleType == 'enseignant' ? 'selected' : '' }}>Enseignant</option>
+                                                        <option value="fonction" {{ not modification or modification.cibleType == 'fonction' ? 'selected' : '' }}>Fonction du personnel</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label" for="politique-fonction">Fonction concernée</label>
+                                                    <select id="politique-fonction" name="fonction" class="form-select" required {{ modification and modification.cibleType == 'enseignant' ? 'disabled' : '' }}>
+                                                        <option value="">Sélectionner une fonction</option>
+                                                        {% for fonction in fonctions %}
+                                                            <option value="{{ fonction.id }}" {{ modification and modification.fonction and modification.fonction.id == fonction.id ? 'selected' : '' }}>{{ fonction.nom }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <span class="form-label d-block">Politique</span>
+                                                    <div class="d-flex flex-row gap-3">
+                                                        <div class="form-check">
+                                                            <input class="form-check-input politique-remuneration" type="radio" name="politique" id="politique-jour" value="jour" {{ not modification or modification.politique == 'jour' ? 'checked' : '' }} required>
+                                                            <label class="form-check-label" for="politique-jour">Par jour</label>
+                                                        </div>
+
+                                                        <div class="form-check">
+                                                            <input class="form-check-input politique-remuneration" type="radio" name="politique" id="politique-heure" value="heure" {{ modification and modification.politique == 'heure' ? 'checked' : '' }} required>
+                                                            <label class="form-check-label" for="politique-heure">Par heure </label>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="row g-2">
+                                                <div class="col-md-4"><label class="form-label" for="politique-libelle">Libellé par défaut</label><input id="politique-libelle" name="libelle" class="form-control" value="{{ modification ? modification.libelle : 'Salaire mensuel' }}" readonly></div>
+                                                <div class="col-md-2"><label class="form-label" for="politique-montant">Montant mensuel</label><input id="politique-montant" name="montant" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" value="{{ modification ? modification.montant : '' }}" required></div>
+                                                <div class="col-md-2"><label class="form-label" for="politique-devise">Devise</label><select id="politique-devise" name="devise" class="form-select"><option value="USD" {{ not modification or modification.devise == 'USD' ? 'selected' : '' }}>USD</option><option value="CDF" {{ modification and modification.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
+                                                <div class="col-md-2" id="politique-jours-panel"><label class="form-label" for="politique-jours">Jours / mois</label><input id="politique-jours" name="unites_mensuelles" class="form-control" type="number" min="1" max="31" step="1" value="{{ modification and modification.politique == 'jour' ? modification.unitesMensuelles : '26' }}"></div>
+                                            </div>
+                                            <p class="small text-muted mt-2 mb-0">Par jour : montant mensuel ÷ jours configurés × jours présents. Par heure : montant mensuel réparti sur les heures réellement enregistrées pour le mois.</p>
                                         {% endif %}
-                                        <div class="row g-2">
-                                            <div class="col-md-5"><input name="libelle" class="form-control" maxlength="150" placeholder="Libellé (salaire, prime…)" value="{{ modification ? modification.libelle : '' }}" required></div>
-                                            <div class="col-md-4"><input name="montant" class="form-control" type="number" step="0.01" min="0.01" max="9999999999.99" placeholder="Montant" value="{{ modification ? modification.montant : '' }}" required></div>
-                                            <div class="col-md-3"><select name="devise" class="form-select"><option {{ modification and modification.devise == 'USD' ? 'selected' : '' }}>USD</option><option {{ modification and modification.devise == 'CDF' ? 'selected' : '' }}>CDF</option></select></div>
-                                        </div>
-                                        {% if modification %}<p class="small text-muted mt-2 mb-0">La configuration actuelle sera conservée dans l’historique et remplacée par la nouvelle.</p>{% endif %}
-                                        <button class="btn btn-primary mt-3">{{ modification ? 'Enregistrer les modifications' : 'Enregistrer la rémunération' }}</button>
+                                        <button class="btn btn-primary mt-3"><i class="ti ti-device-floppy me-1"></i>{{ modification ? 'Enregistrer les modifications' : 'Enregistrer la politique' }}</button>
                                         {% if modification %}<a class="btn btn-outline-secondary mt-3" href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'personnel'}) }}">Annuler</a>{% endif %}
                                     </form>
                                 </div>
@@ -638,20 +780,21 @@
                                 <div class="card-header"><h5 class="mb-0">Index des rémunérations</h5></div>
                                 <div class="table-responsive">
                                     <table class="table table-custom table-hover mb-0">
-                                        <thead><tr><th>École</th><th>Agent</th><th>Libellé</th><th>Montant</th><th>Configuré par</th><th>État</th><th>Action</th></tr></thead>
+                                        <thead><tr><th>Établissement</th><th>Fonction / agent</th><th>Libellé</th><th>Montant</th><th>Politique</th><th>Action</th></tr></thead>
                                         <tbody>
-                                            {% for item in remunerations|filter(item => item.enabled is not same as(false)) %}
-                                                <tr>
-                                                    <td>{{ item.ecole.nom }}</td>
-                                                    <td>{{ item.beneficiaireLabel }}</td>
-                                                    <td>{{ item.libelle }}</td>
-                                                    <td>{{ item.montant }} {{ item.devise }}</td>
-                                                    <td>{{ item.createdBy ? item.createdBy.firstname ~ ' ' ~ item.createdBy.lastname : '—' }}</td>
-                                                    <td>Active</td>
-                                                    <td><a class="btn btn-sm btn-outline-primary" href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'personnel', modifier: item.id}) }}">Modifier</a></td>
-                                                </tr>
+                                            {% for groupe in remunerations_par_ecole %}
+                                                {% for item in groupe.items %}
+                                                    <tr>
+                                                        {% if loop.first %}<td rowspan="{{ groupe.items|length }}" class="align-middle">{{ groupe.ecole.nom }}</td>{% endif %}
+                                                        <td>{{ item.beneficiaireLabel }}</td>
+                                                        <td>{{ item.libelle }}</td>
+                                                        <td>{{ item.montant }} {{ item.devise }}</td>
+                                                        <td>{{ item.cibleType == 'agent' ? 'Forfait individuel' : (item.politique == 'jour' ? 'Par jour · ' ~ item.unitesMensuelles ~ ' j/mois' : 'Par heure') }}</td>
+                                                        <td><a class="btn btn-sm btn-outline-primary" href="{{ path('app_finance_index', {ecole: filtre, vue: 'configuration', section: 'personnel', modifier: item.id}) }}" aria-label="Modifier {{ item.beneficiaireLabel }}" title="Modifier"><i class="ti ti-edit"></i></a></td>
+                                                    </tr>
+                                                {% endfor %}
                                             {% else %}
-                                                <tr><td colspan="7" class="text-center text-muted py-4">Aucune rémunération configurée.</td></tr>
+                                                <tr><td colspan="6" class="text-center text-muted py-4">Aucune rémunération configurée.</td></tr>
                                             {% endfor %}
                                         </tbody>
                                     </table>
@@ -771,7 +914,34 @@
                     <div class="card mb-3">
                         <div class="card-header"><h5 class="mb-0">Paiement du personnel</h5></div>
                         <div class="card-body">
-                            <p class="small text-muted">Recherchez les agents, cochez ceux à payer, puis validez. Le montant utilisé est celui de leur rémunération configurée, et la caisse diminue aussitôt.</p>
+                            <p class="small text-muted">Recherchez les agents et indiquez le mois. Sans autorisation validée, une demande est envoyée à l’administrateur et aucun paiement n’est effectué. Après validation, relancez le paiement ; un même agent ne peut être payé qu’une fois pour ce mois.</p>
+                            <div class="row g-2 align-items-end mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="filtre-ecole-paie">Établissement</label>
+                                    <select id="filtre-ecole-paie" class="form-select">
+                                        <option value="toutes" {{ filtre == 'toutes' ? 'selected' : '' }}>Tous les établissements</option>
+                                        {% for item in ecoles %}
+                                            <option value="{{ item.id }}" {{ filtre == item.id ? 'selected' : '' }}>{{ item.nom }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="filtre-section-paie">Section</label>
+                                    <select id="filtre-section-paie" class="form-select">
+                                        <option value="">Toutes les sections</option>
+                                        {% for section in sections_paiement %}
+                                            <option value="{{ section.id }}">{{ section.nom }} · {{ section.ecole.nom }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="filtre-role-paie">Rôle</label>
+                                    <select id="filtre-role-paie" class="form-select">
+                                        <option value="">Tous les rôles</option>
+                                        {% for role in roles_paiement %}<option value="{{ role }}">{{ role }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                            </div>
                             <form method="post" id="form-paiement-agent">
                                 <input type="hidden" name="_token" value="{{ csrf_token('finance_paiement_agent') }}">
                                 <input type="hidden" name="action" value="paiement_agent">
@@ -779,13 +949,27 @@
                                 <input type="search" id="recherche-agent" class="form-control" placeholder="Rechercher par matricule, nom, postnom ou prénom" autocomplete="off">
                                 <div class="table-responsive mt-3">
                                     <table class="table table-custom table-hover mb-0">
-                                        <thead><tr><th style="width:40px"><input type="checkbox" id="agents-tous" title="Tout cocher"></th><th>Agent</th><th>École</th><th>Rôle</th><th>Rémunération</th></tr></thead>
-                                        <tbody id="resultats-agent"><tr><td colspan="5" class="text-center text-muted py-4">Saisissez au moins deux lettres pour chercher.</td></tr></tbody>
+                                        <thead><tr><th style="width:40px"><input type="checkbox" id="agents-tous" title="Tout cocher"></th><th>Agent</th><th>Rôle</th><th>Résumé</th><th>Montant à payer</th><th>Établissement</th></tr></thead>
+                                        <tbody id="resultats-agent">
+                                            {% for item in agents_paiement %}
+                                                <tr class="agent-paie-row" data-ecole-id="{{ item.ecoleId }}" data-section-id="{{ item.sectionId }}" data-role="{{ item.role }}">
+                                                    <td><input type="checkbox" name="personnel[]" value="{{ item.key }}" {{ item.payable ? '' : 'disabled' }}></td>
+                                                    <td>{{ item.nom }}<small class="d-block text-muted">{{ item.matricule }}</small></td>
+                                                    <td>{{ item.role }}</td>
+                                                    <td>{{ item.resume.libelle }}</td>
+                                                    <td class="text-nowrap">{{ item.configuration ? item.montantAPayer|number_format(2, ',', ' ') ~ ' ' ~ item.devise : '—' }}</td>
+                                                    <td>{{ item.ecole }}</td>
+                                                </tr>
+                                            {% else %}
+                                                <tr><td colspan="6" class="text-center text-muted py-4">Aucun personnel rattaché à cet établissement.</td></tr>
+                                            {% endfor %}
+                                        </tbody>
                                     </table>
                                 </div>
                                 <div class="row g-2 mt-2">
                                     <div class="col-md-3">
-                                        <input type="month" name="mois_paie" class="form-control" value="{{ 'now'|date('Y-m') }}" title="Mois payé (doit être autorisé)">
+                                        <label class="form-label" for="mois-paie-agent">Mois à payer</label>
+                                        <input type="month" id="mois-paie-agent" name="mois_paie" class="form-control" value="{{ mois_paie }}" title="Mois à payer (autorisation de l’administrateur requise)">
                                     </div>
                                     <div class="col-md-4">
                                         <select name="mode" class="form-select">
@@ -802,7 +986,7 @@
                                     <div class="col-md-8"><input name="observation" class="form-control" placeholder="Observation commune"></div>
                                 </div>
                                 <p class="small text-muted mt-2 mb-0">{{ taux_courant ? 'Taux actuel : 1 USD = ' ~ taux_courant.cdfParUsd ~ ' CDF.' : 'Configurez un taux du jour avant de payer.' }}</p>
-                                <button class="btn btn-secondary mt-3">Payer la sélection</button>
+                                <button class="btn btn-secondary mt-3"><i class="ti ti-cash me-1"></i>Payer la sélection</button>
                             </form>
                         </div>
                     </div>
@@ -926,7 +1110,67 @@
     {{ parent() }}
     {% if ecoles %}
         <script>
+            const formFraisGroupe = document.getElementById('form-frais-groupe');
+            if (formFraisGroupe) {
+                const actualiserTypeFrais = (checkbox) => {
+                    const panneau = document.getElementById(checkbox.dataset.panel);
+                    if (!panneau) return;
+                    panneau.classList.toggle('d-none', !checkbox.checked);
+                    panneau.querySelectorAll('input:not([type="hidden"]), select').forEach((champ) => {
+                        champ.disabled = !checkbox.checked;
+                    });
+                };
+                const casesTypeFrais = Array.from(formFraisGroupe.querySelectorAll('.frais-type-check'));
+                casesTypeFrais.forEach((checkbox) => {
+                    actualiserTypeFrais(checkbox);
+                    checkbox.addEventListener('change', () => actualiserTypeFrais(checkbox));
+                });
+
+                const listeAutresFrais = document.getElementById('lignes-autres-frais');
+                const modeleAutreFrais = document.getElementById('modele-autre-frais');
+                let prochainIndex = listeAutresFrais ? listeAutresFrais.querySelectorAll('.autre-frais-ligne').length : 0;
+                document.getElementById('ajouter-autre-frais')?.addEventListener('click', () => {
+                    if (!listeAutresFrais || !modeleAutreFrais) return;
+                    const index = prochainIndex++;
+                    const ligne = document.createElement('div');
+                    ligne.innerHTML = modeleAutreFrais.innerHTML.replace(/__index__/g, String(index));
+                    const nouvelleLigne = ligne.firstElementChild;
+                    listeAutresFrais.appendChild(nouvelleLigne);
+                    const typeAutre = document.getElementById('frais-type-autre');
+                    if (typeAutre && !typeAutre.checked) {
+                        typeAutre.checked = true;
+                        actualiserTypeFrais(typeAutre);
+                    }
+                });
+                listeAutresFrais?.addEventListener('click', (event) => {
+                    const bouton = event.target.closest('.retirer-autre-frais');
+                    if (bouton) bouton.closest('.autre-frais-ligne')?.remove();
+                });
+            }
+
+            const politiqueCible = document.getElementById('politique-cible');
+            const politiqueFonction = document.getElementById('politique-fonction');
+            const politiqueTypes = document.querySelectorAll('.politique-remuneration');
+            const politiqueJours = document.getElementById('politique-jours-panel');
+            const actualiserPolitiqueRemuneration = () => {
+                if (politiqueCible && politiqueFonction) {
+                    const enseignant = politiqueCible.value === 'enseignant';
+                    politiqueFonction.disabled = enseignant;
+                    politiqueFonction.required = !enseignant;
+                }
+                if (politiqueJours) {
+                    const journalier = document.querySelector('.politique-remuneration:checked')?.value === 'jour';
+                    politiqueJours.classList.toggle('d-none', !journalier);
+                    const inputJours = politiqueJours.querySelector('input');
+                    if (inputJours) inputJours.disabled = !journalier;
+                }
+            };
+            politiqueCible?.addEventListener('change', actualiserPolitiqueRemuneration);
+            politiqueTypes.forEach((radio) => radio.addEventListener('change', actualiserPolitiqueRemuneration));
+            actualiserPolitiqueRemuneration();
+
             const filtreEcole = {{ filtre|json_encode|raw }};
+            const urlFinancePaie = {{ path('app_finance_index', {ecole: filtre, vue: 'agent'})|json_encode|raw }};
             const urlEleves = {{ path('app_finance_recherche_eleves')|json_encode|raw }};
             const urlPersonnel = {{ path('app_finance_recherche_personnel')|json_encode|raw }};
             const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -935,15 +1179,33 @@
             function brancherRecherche(input, rendre) {
                 if (!input) return;
                 let timer;
+                const tableAgents = input.id === 'recherche-agent' ? document.getElementById('resultats-agent') : null;
+                const contenuInitial = tableAgents ? tableAgents.innerHTML : null;
                 input.addEventListener('input', () => {
                     clearTimeout(timer);
                     const q = input.value.trim();
-                    if (q.length < 2) { rendre([]); return; }
+                    if (q.length < 2) {
+                        if (tableAgents) {
+                            tableAgents.innerHTML = contenuInitial;
+                            filtrerAgentsPaie();
+                        } else {
+                            rendre([]);
+                        }
+                        return;
+                    }
                     timer = setTimeout(() => {
-                        fetch(urlPersonnel + '?q=' + encodeURIComponent(q) + '&ecole=' + encodeURIComponent(filtreEcole))
-                            .then((response) => response.json())
+                        const filtreRecherche = document.getElementById('filtre-ecole-paie')?.value || filtreEcole;
+                        const mois = document.getElementById('mois-paie-agent')?.value || '';
+                        fetch(urlPersonnel + '?q=' + encodeURIComponent(q) + '&ecole=' + encodeURIComponent(filtreRecherche) + '&mois=' + encodeURIComponent(mois))
+                            .then((response) => {
+                                if (!response.ok) throw new Error('HTTP ' + response.status);
+                                return response.json();
+                            })
                             .then(rendre)
-                            .catch(() => rendre([]));
+                            .catch((error) => {
+                                console.error('Échec de la recherche du personnel.', error);
+                                rendre([], error);
+                            });
                     }, 250);
                 });
             }
@@ -1002,23 +1264,61 @@
                         montantEleve.removeAttribute('max');
                         return;
                     }
-                    resteEleve.textContent = 'Déjà payé : ' + (Math.floor(Number(fee.deja) * 100) / 100).toFixed(2) + ' ' + fee.devise + ' · Reste : ' + (Math.ceil(Number(fee.reste) * 100) / 100).toFixed(2) + ' ' + fee.devise;
+                    const detailTranches = fee.tranches.length
+                        ? ' · Répartition : ' + fee.tranches.map((tranche) =>
+                            tranche.libelle + ' ' + Number(tranche.paye).toFixed(2) + ' payé, reste ' + Number(tranche.reste).toFixed(2)
+                        ).join(' | ') + ' ' + fee.devise
+                        : '';
+                    resteEleve.textContent = 'Déjà payé : ' + (Math.floor(Number(fee.deja) * 100) / 100).toFixed(2) + ' ' + fee.devise + ' · Reste : ' + (Math.ceil(Number(fee.reste) * 100) / 100).toFixed(2) + ' ' + fee.devise + detailTranches;
                     document.getElementById('devise-eleve').value = fee.devise;
                 });
             }
 
             const resultatsAgent = document.getElementById('resultats-agent');
-            brancherRecherche(document.getElementById('recherche-agent'), (lignes) => {
+            brancherRecherche(document.getElementById('recherche-agent'), (lignes, erreur) => {
                 if (!resultatsAgent) return;
+                if (erreur) {
+                    resultatsAgent.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">La recherche du personnel est indisponible. Réessayez.</td></tr>';
+                    return;
+                }
                 resultatsAgent.innerHTML = lignes.length ? lignes.map((ligne) => {
-                    const config = ligne.configuration;
-                    const disabled = config ? '' : 'disabled';
-                    const detail = config ? esc(config.libelle) + ' · ' + esc(config.montant) + ' ' + esc(config.devise) : 'Aucune rémunération configurée';
-                    return '<tr><td><input type="checkbox" name="personnel[]" value="' + esc(ligne.key) + '" ' + disabled + '></td><td>' + esc(ligne.nom) + '<small class="d-block text-muted">' + esc(ligne.matricule) + '</small></td><td>' + esc(ligne.ecole) + '</td><td>' + esc(ligne.role) + '</td><td>' + detail + '</td></tr>';
-                }).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Aucun agent trouvé.</td></tr>';
+                    const resume = ligne.resume || {};
+                    const amount = ligne.configuration ? Number(ligne.montantAPayer).toFixed(2) + ' ' + esc(ligne.devise) : '—';
+                    return '<tr class="agent-paie-row" data-ecole-id="' + esc(ligne.ecoleId) + '" data-section-id="' + esc(ligne.sectionId) + '" data-role="' + esc(ligne.role) + '">' +
+                        '<td><input type="checkbox" name="personnel[]" value="' + esc(ligne.key) + '" ' + (ligne.payable ? '' : 'disabled') + '></td>' +
+                        '<td>' + esc(ligne.nom) + '<small class="d-block text-muted">' + esc(ligne.matricule) + '</small></td>' +
+                        '<td>' + esc(ligne.role) + '</td><td>' + esc(resume.libelle || 'Aucune rémunération configurée') + '</td>' +
+                        '<td class="text-nowrap">' + amount + '</td><td>' + esc(ligne.ecole) + '</td></tr>';
+                }).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">Aucun agent trouvé.</td></tr>';
+                filtrerAgentsPaie();
+            });
+            const selectEcolePaie = document.getElementById('filtre-ecole-paie');
+            const selectSectionPaie = document.getElementById('filtre-section-paie');
+            const selectRolePaie = document.getElementById('filtre-role-paie');
+            function filtrerAgentsPaie() {
+                const ecoleId = selectEcolePaie?.value || 'toutes';
+                const sectionId = selectSectionPaie?.value || '';
+                const role = selectRolePaie?.value || '';
+                resultatsAgent?.querySelectorAll('.agent-paie-row').forEach((row) => {
+                    const visible = (ecoleId === 'toutes' || row.dataset.ecoleId === ecoleId)
+                        && (!sectionId || row.dataset.sectionId === sectionId)
+                        && (!role || row.dataset.role === role);
+                    row.classList.toggle('d-none', !visible);
+                });
+            }
+            selectEcolePaie?.addEventListener('change', (event) => {
+                const url = new URL(window.location.href);
+                url.searchParams.set('ecole', event.target.value);
+                url.searchParams.set('vue', 'agent');
+                window.location.href = url.toString();
+            });
+            selectSectionPaie?.addEventListener('change', filtrerAgentsPaie);
+            selectRolePaie?.addEventListener('change', filtrerAgentsPaie);
+            document.getElementById('mois-paie-agent')?.addEventListener('change', (event) => {
+                window.location.href = urlFinancePaie + '&mois_paie=' + encodeURIComponent(event.target.value);
             });
             document.getElementById('agents-tous')?.addEventListener('change', (event) => {
-                resultatsAgent?.querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach((box) => { box.checked = event.target.checked; });
+                resultatsAgent?.querySelectorAll('.agent-paie-row:not(.d-none) input[type="checkbox"]:not(:disabled)').forEach((box) => { box.checked = event.target.checked; });
             });
 
             const formDepense = document.getElementById('form-depense');
@@ -1036,8 +1336,12 @@
             const texteAvance = document.getElementById('agent-avance');
             const deviseAvance = document.getElementById('devise-avance');
             const validerAvance = document.getElementById('valider-avance');
-            brancherRecherche(document.getElementById('recherche-avance'), (lignes) => {
+            brancherRecherche(document.getElementById('recherche-avance'), (lignes, erreur) => {
                 if (!resultatsAvance) return;
+                if (erreur) {
+                    resultatsAvance.innerHTML = '<div class="list-group-item text-danger">La recherche du personnel est indisponible. Réessayez.</div>';
+                    return;
+                }
                 choixAvance.value = '';
                 validerAvance.disabled = true;
                 resultatsAvance.innerHTML = lignes.map((ligne) => {
@@ -1059,8 +1363,12 @@
             const choixRemuneration = document.getElementById('remuneration-personnel');
             const texteRemuneration = document.getElementById('agent-remuneration');
             const resultatsRemuneration = document.getElementById('resultats-remuneration');
-            brancherRecherche(document.getElementById('recherche-remuneration'), (lignes) => {
+            brancherRecherche(document.getElementById('recherche-remuneration'), (lignes, erreur) => {
                 if (!resultatsRemuneration) return;
+                if (erreur) {
+                    resultatsRemuneration.innerHTML = '<div class="list-group-item text-danger">La recherche du personnel est indisponible. Réessayez.</div>';
+                    return;
+                }
                 resultatsRemuneration.innerHTML = lignes.map((ligne) => '<button type="button" class="list-group-item list-group-item-action" data-key="' + esc(ligne.key) + '" data-nom="' + esc(ligne.nom) + '"><strong>' + esc(ligne.nom) + '</strong><small class="d-block text-muted">' + esc(ligne.matricule) + ' · ' + esc(ligne.ecole) + ' · ' + esc(ligne.role) + '</small></button>').join('') || '<div class="list-group-item text-muted">Aucun agent trouvé.</div>';
             });
             resultatsRemuneration?.addEventListener('click', (event) => {

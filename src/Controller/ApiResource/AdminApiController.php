@@ -26,7 +26,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * API d'administration (Admin / Promoteur) : statistiques, finance, personnel et autorisations de paie.
- * Toutes les routes exigent un JWT valide d'un compte ROLE_ADMIN ou ROLE_PROMOTEUR.
+ * La consultation globale et les décisions exigent un JWT administrateur/promoteur.
+ * Le personnel peut créer des demandes et consulter les siennes dans son école.
  */
 #[Route('/api/rest/v1/admin', name: 'api_admin_')]
 final class AdminApiController extends AbstractApiController
@@ -302,42 +303,102 @@ final class AdminApiController extends AbstractApiController
     #[Route('/autorisations', name: 'autorisations', methods: ['GET'])]
     public function autorisations(Request $request, AutorisationPaieRepository $repo): JsonResponse
     {
-        $admin = $this->admin($request);
-        if ($admin instanceof JsonResponse) {
-            return $admin;
+        $auth = $this->checkAuthentication($request);
+        if (!$auth['status']) {
+            return $this->error($auth['message'], [], 'Autorisation', $auth['code']);
+        }
+        $user = $auth['user'];
+        if (!$user instanceof User) {
+            return $this->error('Utilisateur non autorisé.', [], 'Autorisation', Response::HTTP_UNAUTHORIZED);
         }
 
-        $ecole = ($id = $request->query->getInt('ecole')) ? $this->em->getRepository(Ecole::class)->find($id) : null;
-        $liste = $repo->rechercher(null, $request->query->getString('statut') ?: null, $request->query->getString('type') ?: null, $ecole);
+        $validateur = AutorisationPaieService::estValidateur($user);
+        $ecole = null;
+        $demandeur = null;
+        if ($validateur) {
+            if ($request->query->has('ecole')) {
+                $ecole = $this->em->getRepository(Ecole::class)->find($request->query->getInt('ecole'));
+                if (!$ecole || $ecole->isDeleted()) {
+                    return $this->error('École introuvable.', [], 'Autorisation', Response::HTTP_NOT_FOUND);
+                }
+            }
+        } else {
+            $ecole = $this->ecoleDemandeur($user);
+            if (!$this->peutDemanderAutorisation($user) || !$ecole || $ecole->isDeleted()) {
+                return $this->error('Accès réservé au personnel de l’école.', [], 'Autorisation', Response::HTTP_FORBIDDEN);
+            }
+            if ($request->query->has('ecole') && $request->query->getInt('ecole') !== $ecole->getId()) {
+                return $this->error('Accès interdit à cette école.', [], 'Autorisation', Response::HTTP_FORBIDDEN);
+            }
+            $demandeur = $user;
+        }
+        $portee = !$validateur && $ecole ? [$ecole] : null;
+        $liste = $repo->rechercher(
+            $portee,
+            $request->query->getString('statut') ?: null,
+            $request->query->getString('type') ?: null,
+            $ecole,
+            100,
+            $demandeur,
+        );
 
         return $this->success(array_map(static fn (AutorisationPaie $a) => $a->toArray(), $liste), 'Autorisations');
     }
 
-    /** Crée une autorisation de paie (salaire) ou un décaissement ; l'admin qui crée valide du même coup. */
+    /** Un membre du personnel soumet une demande ; seul un administrateur/promoteur peut la valider. */
     #[Route('/autorisations', name: 'autorisation_creer', methods: ['POST'])]
     public function creerAutorisation(Request $request, AutorisationPaieService $service): JsonResponse
     {
-        $admin = $this->admin($request);
-        if ($admin instanceof JsonResponse) {
-            return $admin;
+        $auth = $this->checkAuthentication($request);
+        if (!$auth['status']) {
+            return $this->error($auth['message'], [], 'Autorisation', $auth['code']);
         }
+        $demandeur = $auth['user'];
 
         $data = $this->getJsonData($request);
-        $ecole = $this->em->getRepository(Ecole::class)->find((int) ($data['ecole'] ?? 0));
-        if (!$ecole || $ecole->isDeleted()) {
-            return $this->error('École introuvable.', [], 'Autorisation', Response::HTTP_NOT_FOUND);
+        if (!$demandeur instanceof User) {
+            return $this->error('Utilisateur non autorisé.', [], 'Autorisation', Response::HTTP_UNAUTHORIZED);
+        }
+        $validateur = AutorisationPaieService::estValidateur($demandeur);
+        if ($validateur) {
+            $ecole = $this->em->getRepository(Ecole::class)->find((int) ($data['ecole'] ?? 0));
+            if (!$ecole || $ecole->isDeleted()) {
+                return $this->error('École introuvable.', [], 'Autorisation', Response::HTTP_NOT_FOUND);
+            }
+        } else {
+            $ecole = $this->ecoleDemandeur($demandeur);
+            if (!$this->peutDemanderAutorisation($demandeur) || !$ecole || $ecole->isDeleted()) {
+                return $this->error('Seul le personnel de cette école peut soumettre une demande.', [], 'Autorisation', Response::HTTP_FORBIDDEN);
+            }
+            if (isset($data['ecole']) && (int) $data['ecole'] !== $ecole->getId()) {
+                return $this->error('Vous ne pouvez soumettre une demande que pour votre école.', [], 'Autorisation', Response::HTTP_FORBIDDEN);
+            }
         }
 
         try {
             $type = (string) ($data['type'] ?? '');
             $autorisation = $type === AutorisationPaie::TYPE_SALAIRE
-                ? $service->demanderSalaire($ecole, (string) ($data['mois'] ?? ''), $admin)
-                : $service->demanderDecaissement($type, $ecole, $data, $admin);
+                ? $service->demanderSalaire($ecole, (string) ($data['mois'] ?? ''), $demandeur)
+                : $service->demanderDecaissement($type, $ecole, $data, $demandeur);
         } catch (\DomainException $e) {
             return $this->error($e->getMessage(), [], 'Autorisation', Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         return $this->success($autorisation->toArray(), 'Autorisation créée', Response::HTTP_CREATED);
+    }
+
+    private function peutDemanderAutorisation(User $user): bool
+    {
+        if ($user->getFiche()) {
+            return !$user->getFiche()->isDeleted() && $user->getFiche()->isEnabled() !== false;
+        }
+
+        return array_intersect(['ROLE_AGENT', 'ROLE_CAISSIER', 'ROLE_PREFET', 'ROLE_DIRECTEUR'], $user->getRoles()) !== [];
+    }
+
+    private function ecoleDemandeur(User $user): ?Ecole
+    {
+        return $user->getFiche()?->getEcole() ?? $user->getEcole();
     }
 
     #[Route('/autorisations/{id}/decision', name: 'autorisation_decider', requirements: ['id' => '\d+'], methods: ['POST'])]

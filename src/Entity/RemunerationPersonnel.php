@@ -33,6 +33,19 @@ class RemunerationPersonnel
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Personnel $fiche = null;
 
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Fonction $fonction = null;
+
+    #[ORM\Column(length: 20, options: ['default' => 'agent'])]
+    private string $cibleType = 'agent';
+
+    #[ORM\Column(length: 10, options: ['default' => 'fixe'])]
+    private string $politique = 'fixe';
+
+    #[ORM\Column(type: 'decimal', precision: 8, scale: 2, nullable: true)]
+    private ?string $unitesMensuelles = null;
+
     #[ORM\Column(length: 150)]
     private string $libelle = '';
 
@@ -95,6 +108,54 @@ class RemunerationPersonnel
         return $this;
     }
 
+    public function getFonction(): ?Fonction
+    {
+        return $this->fonction;
+    }
+
+    public function setFonction(?Fonction $fonction): static
+    {
+        $this->fonction = $fonction;
+
+        return $this;
+    }
+
+    public function getCibleType(): string
+    {
+        return $this->cibleType;
+    }
+
+    public function setCibleType(string $cibleType): static
+    {
+        $this->cibleType = $cibleType;
+
+        return $this;
+    }
+
+    public function getPolitique(): string
+    {
+        return $this->politique;
+    }
+
+    public function setPolitique(string $politique): static
+    {
+        $this->politique = $politique;
+
+        return $this;
+    }
+
+    public function getUnitesMensuelles(): ?string
+    {
+        return $this->unitesMensuelles;
+    }
+
+    public function setUnitesMensuelles(?string $unitesMensuelles): static
+    {
+        $this->unitesMensuelles = $unitesMensuelles;
+
+        return $this;
+    }
+
     public function getLibelle(): string
     {
         return $this->libelle;
@@ -133,6 +194,12 @@ class RemunerationPersonnel
 
     public function getBeneficiaireLabel(): string
     {
+        if ($this->cibleType === 'enseignant') {
+            return 'Enseignants';
+        }
+        if ($this->cibleType === 'fonction') {
+            return $this->fonction?->getNom() ?? 'Fonction supprimée';
+        }
         if ($this->professeur) {
             return trim($this->professeur->getNom().' '.$this->professeur->getPostnom().' '.$this->professeur->getPrenom());
         }

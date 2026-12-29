@@ -7,6 +7,7 @@ use App\Repository\PaiementPersonnelRepository;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: PaiementPersonnelRepository::class)]
+#[ORM\Index(name: 'IDX_PAIEMENT_PERSONNEL_MOIS', columns: ['ecole_id', 'mois_paie'])]
 #[ORM\HasLifecycleCallbacks]
 class PaiementPersonnel
 {
@@ -54,6 +55,9 @@ class PaiementPersonnel
 
     #[ORM\Column(type: 'datetime_immutable')]
     private ?\DateTimeImmutable $payeLe = null;
+
+    #[ORM\Column(length: 7, nullable: true)]
+    private ?string $moisPaie = null;
 
     #[ORM\Column(length: 80, unique: true)]
     private string $reference = '';
@@ -200,6 +204,18 @@ class PaiementPersonnel
     public function setPayeLe(\DateTimeImmutable $payeLe): static
     {
         $this->payeLe = $payeLe;
+
+        return $this;
+    }
+
+    public function getMoisPaie(): ?string
+    {
+        return $this->moisPaie;
+    }
+
+    public function setMoisPaie(?string $moisPaie): static
+    {
+        $this->moisPaie = $moisPaie;
 
         return $this;
     }
