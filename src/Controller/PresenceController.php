@@ -576,4 +576,24 @@ final class PresenceController extends AbstractController
             : null;
     }
 
+    private function timeOrDefault(mixed $value, string $default): \DateTime
+    {
+        if ($value !== null && !is_string($value)) {
+            throw new \InvalidArgumentException('Une heure doit être une chaîne au format HH:MM.');
+        }
+
+        $value = $value !== null ? trim($value) : '';
+        if ($value !== '') {
+            $time = $this->time($value);
+            if ($time === null) {
+                throw new \InvalidArgumentException('Une heure doit respecter le format HH:MM.');
+            }
+
+            return $time;
+        }
+
+        return $this->time($default)
+            ?? throw new \LogicException('L’heure par défaut configurée est invalide.');
+    }
+
 }
